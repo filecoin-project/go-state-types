@@ -9,7 +9,6 @@ import (
 	"sort"
 
 	abi "github.com/filecoin-project/go-state-types/abi"
-	verifreg "github.com/filecoin-project/go-state-types/builtin/v20/verifreg"
 	cid "github.com/ipfs/go-cid"
 	cbg "github.com/whyrusleeping/cbor-gen"
 	xerrors "golang.org/x/xerrors"
@@ -2625,7 +2624,7 @@ func (t *VerifiedDealInfo) MarshalCBOR(w io.Writer) error {
 		return err
 	}
 
-	// t.AllocationId (verifreg.AllocationId) (uint64)
+	// t.AllocationId (uint64) (uint64)
 
 	if err := cw.WriteMajorTypeHeader(cbg.MajUnsignedInt, uint64(t.AllocationId)); err != nil {
 		return err
@@ -2683,7 +2682,7 @@ func (t *VerifiedDealInfo) UnmarshalCBOR(r io.Reader) (err error) {
 		t.Client = abi.ActorID(extra)
 
 	}
-	// t.AllocationId (verifreg.AllocationId) (uint64)
+	// t.AllocationId (uint64) (uint64)
 
 	{
 
@@ -2694,7 +2693,7 @@ func (t *VerifiedDealInfo) UnmarshalCBOR(r io.Reader) (err error) {
 		if maj != cbg.MajUnsignedInt {
 			return fmt.Errorf("wrong type for uint64 field")
 		}
-		t.AllocationId = verifreg.AllocationId(extra)
+		t.AllocationId = uint64(extra)
 
 	}
 	// t.Data (cid.Cid) (struct)

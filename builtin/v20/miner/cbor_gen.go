@@ -11,7 +11,6 @@ import (
 	address "github.com/filecoin-project/go-address"
 	abi "github.com/filecoin-project/go-state-types/abi"
 	big "github.com/filecoin-project/go-state-types/big"
-	verifreg "github.com/filecoin-project/go-state-types/builtin/v20/verifreg"
 	proof "github.com/filecoin-project/go-state-types/proof"
 	cid "github.com/ipfs/go-cid"
 	cbg "github.com/whyrusleeping/cbor-gen"
@@ -7181,7 +7180,7 @@ func (t *VerifiedAllocationKey) MarshalCBOR(w io.Writer) error {
 		return err
 	}
 
-	// t.ID (verifreg.AllocationId) (uint64)
+	// t.ID (uint64) (uint64)
 
 	if err := cw.WriteMajorTypeHeader(cbg.MajUnsignedInt, uint64(t.ID)); err != nil {
 		return err
@@ -7227,7 +7226,7 @@ func (t *VerifiedAllocationKey) UnmarshalCBOR(r io.Reader) (err error) {
 		t.Client = abi.ActorID(extra)
 
 	}
-	// t.ID (verifreg.AllocationId) (uint64)
+	// t.ID (uint64) (uint64)
 
 	{
 
@@ -7238,7 +7237,7 @@ func (t *VerifiedAllocationKey) UnmarshalCBOR(r io.Reader) (err error) {
 		if maj != cbg.MajUnsignedInt {
 			return fmt.Errorf("wrong type for uint64 field")
 		}
-		t.ID = verifreg.AllocationId(extra)
+		t.ID = uint64(extra)
 
 	}
 	return nil
@@ -9403,7 +9402,7 @@ func (t *SectorClaim) MarshalCBOR(w io.Writer) error {
 		return err
 	}
 
-	// t.MaintainClaims ([]verifreg.ClaimId) (slice)
+	// t.MaintainClaims ([]uint64) (slice)
 	if len(t.MaintainClaims) > 8192 {
 		return xerrors.Errorf("Slice value in field t.MaintainClaims was too long")
 	}
@@ -9419,7 +9418,7 @@ func (t *SectorClaim) MarshalCBOR(w io.Writer) error {
 
 	}
 
-	// t.DropClaims ([]verifreg.ClaimId) (slice)
+	// t.DropClaims ([]uint64) (slice)
 	if len(t.DropClaims) > 8192 {
 		return xerrors.Errorf("Slice value in field t.DropClaims was too long")
 	}
@@ -9474,7 +9473,7 @@ func (t *SectorClaim) UnmarshalCBOR(r io.Reader) (err error) {
 		t.SectorNumber = abi.SectorNumber(extra)
 
 	}
-	// t.MaintainClaims ([]verifreg.ClaimId) (slice)
+	// t.MaintainClaims ([]uint64) (slice)
 
 	maj, extra, err = cr.ReadHeader()
 	if err != nil {
@@ -9490,7 +9489,7 @@ func (t *SectorClaim) UnmarshalCBOR(r io.Reader) (err error) {
 	}
 
 	if extra > 0 {
-		t.MaintainClaims = make([]verifreg.ClaimId, extra)
+		t.MaintainClaims = make([]uint64, extra)
 	}
 
 	for i := 0; i < int(extra); i++ {
@@ -9511,13 +9510,13 @@ func (t *SectorClaim) UnmarshalCBOR(r io.Reader) (err error) {
 				if maj != cbg.MajUnsignedInt {
 					return fmt.Errorf("wrong type for uint64 field")
 				}
-				t.MaintainClaims[i] = verifreg.ClaimId(extra)
+				t.MaintainClaims[i] = uint64(extra)
 
 			}
 
 		}
 	}
-	// t.DropClaims ([]verifreg.ClaimId) (slice)
+	// t.DropClaims ([]uint64) (slice)
 
 	maj, extra, err = cr.ReadHeader()
 	if err != nil {
@@ -9533,7 +9532,7 @@ func (t *SectorClaim) UnmarshalCBOR(r io.Reader) (err error) {
 	}
 
 	if extra > 0 {
-		t.DropClaims = make([]verifreg.ClaimId, extra)
+		t.DropClaims = make([]uint64, extra)
 	}
 
 	for i := 0; i < int(extra); i++ {
@@ -9554,7 +9553,7 @@ func (t *SectorClaim) UnmarshalCBOR(r io.Reader) (err error) {
 				if maj != cbg.MajUnsignedInt {
 					return fmt.Errorf("wrong type for uint64 field")
 				}
-				t.DropClaims[i] = verifreg.ClaimId(extra)
+				t.DropClaims[i] = uint64(extra)
 
 			}
 
