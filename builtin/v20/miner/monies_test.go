@@ -8,6 +8,7 @@ import (
 	"github.com/filecoin-project/go-state-types/big"
 	"github.com/filecoin-project/go-state-types/builtin"
 	"github.com/filecoin-project/go-state-types/builtin/v20/miner"
+	"github.com/filecoin-project/go-state-types/builtin/v20/reward"
 	"github.com/filecoin-project/go-state-types/builtin/v20/util/smoothing"
 )
 
@@ -125,7 +126,7 @@ func TestZeroPowerMeansZeroFaultPenalty(t *testing.T) {
 		VelocityEstimate: powerRateOfChange,
 	}
 
-	penaltyForZeroPowerFaulted := miner.PledgePenaltyForContinuedFault(rewardEstimate, powerEstimate, zeroQAPower, 1_000_000_000_000_000_000)
+	penaltyForZeroPowerFaulted := miner.PledgePenaltyForContinuedFault(rewardEstimate, powerEstimate, zeroQAPower, reward.Denom)
 	if !penaltyForZeroPowerFaulted.IsZero() {
 		t.Fatalf("expected zero penalty, got %v", penaltyForZeroPowerFaulted)
 	}
@@ -159,12 +160,12 @@ func TestAggregatePowerPledgePenaltyForContinuedFault(t *testing.T) {
 				rewardEstimate,
 				powerEstimate,
 				big.Mul(qaPower, big.NewInt(sectorMultiple)),
-				1_000_000_000_000_000_000,
+				reward.Denom,
 			)
 
 			individualPenalties := big.Zero()
 			for i := int64(0); i < sectorMultiple; i++ {
-				individualPenalty := miner.PledgePenaltyForContinuedFault(rewardEstimate, powerEstimate, qaPower, 1_000_000_000_000_000_000)
+				individualPenalty := miner.PledgePenaltyForContinuedFault(rewardEstimate, powerEstimate, qaPower, reward.Denom)
 				individualPenalties = big.Add(individualPenalties, individualPenalty)
 			}
 			if aggregatePenalty.LessThanEqual(big.Zero()) {
@@ -181,7 +182,6 @@ func TestAggregatePowerPledgePenaltyForContinuedFault(t *testing.T) {
 }
 
 func TestPledgePenaltyForContinuedFaultWeight(t *testing.T) {
-	const fullWeight uint64 = 1_000_000_000_000_000_000
 	rewardEstimate := smoothing.NewEstimate(big.NewInt(1), big.Zero())
 	qaPower := abi.NewStoragePower(1)
 
@@ -194,13 +194,13 @@ func TestPledgePenaltyForContinuedFaultWeight(t *testing.T) {
 		expected       int64
 	}{
 		{"zero weight", 0, 1, 0},
-		{"full weight preserves projected reward", fullWeight, 1, 10_108},
-		{"half weight", fullWeight / 2, 1, 5_054},
-		{"partial weight rounds down", fullWeight / 100 * 65, 1, 6_570},
+		{"full weight preserves projected reward", reward.Denom, 1, 10_108},
+		{"half weight", reward.Denom / 2, 1, 5_054},
+		{"partial weight rounds down", reward.Denom / 100 * 65, 1, 6_570},
 		{"tiny positive weight rounds to zero", 1, 1, 0},
 		// A one-third power share first floors the projection to 3,369.
 		// Scaling this by 65% yields 2,189, rather than a combined floor of 2,190.
-		{"projected reward is rounded before scaling", fullWeight / 100 * 65, 3, 2_189},
+		{"projected reward is rounded before scaling", reward.Denom / 100 * 65, 3, 2_189},
 	}
 
 	for _, tc := range testCases {
@@ -223,7 +223,7 @@ func TestPledgePenaltyForContinuedFaultBigIntegerPrecision(t *testing.T) {
 	// Both the projected reward and its weighted product exceed 128 bits.
 	expected := big.MustFromString("4060732437842468426294538207346117896573606965289117494806577152")
 	penalty := miner.PledgePenaltyForContinuedFault(
-		rewardEstimate, powerEstimate, abi.NewStoragePower(1), 250_000_000_000_000_000,
+		rewardEstimate, powerEstimate, abi.NewStoragePower(1), reward.Denom/4,
 	)
 	if !penalty.Equals(expected) {
 		t.Fatalf("expected fault penalty %v, got %v", expected, penalty)
@@ -231,7 +231,6 @@ func TestPledgePenaltyForContinuedFaultBigIntegerPrecision(t *testing.T) {
 }
 
 func TestPledgePenaltyForTerminationWithScaledFaultFee(t *testing.T) {
-	const fullWeight uint64 = 1_000_000_000_000_000_000
 	rewardEstimate := smoothing.NewEstimate(big.NewInt(1), big.Zero())
 	powerEstimate := smoothing.NewEstimate(big.NewInt(1), big.Zero())
 	initialPledge := abi.NewTokenAmount(10_000)
@@ -248,9 +247,9 @@ func TestPledgePenaltyForTerminationWithScaledFaultFee(t *testing.T) {
 		{"zero weight preserves pledge minimum", 0, 0, 200},
 		{"zero weight preserves age adjustment", 0, maxAge / 2, 425},
 		{"zero weight preserves full pledge fee", 0, maxAge, 850},
-		{"small nonzero weight preserves pledge minimum", fullWeight / 100, 0, 200},
-		{"partial weight scales fault fee bound", fullWeight / 100 * 65, maxAge, 6_898},
-		{"full weight preserves fault fee bound", fullWeight, maxAge, 10_613},
+		{"small nonzero weight preserves pledge minimum", reward.Denom / 100, 0, 200},
+		{"partial weight scales fault fee bound", reward.Denom / 100 * 65, maxAge, 6_898},
+		{"full weight preserves fault fee bound", reward.Denom, maxAge, 10_613},
 	}
 
 	for _, tc := range testCases {

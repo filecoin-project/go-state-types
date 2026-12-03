@@ -4,6 +4,7 @@ import (
 	"github.com/filecoin-project/go-state-types/abi"
 	"github.com/filecoin-project/go-state-types/big"
 	"github.com/filecoin-project/go-state-types/builtin"
+	"github.com/filecoin-project/go-state-types/builtin/v20/reward"
 	"github.com/filecoin-project/go-state-types/builtin/v20/util/math"
 	"github.com/filecoin-project/go-state-types/builtin/v20/util/smoothing"
 )
@@ -146,7 +147,7 @@ var TermFeeMaxFaultFeeMultiple = builtin.BigFrac{
 const ContinuedFaultFactorNum = 351
 const ContinuedFaultFactorDenom = 100
 const ContinuedFaultProjectionPeriod abi.ChainEpoch = (builtin.EpochsInDay * ContinuedFaultFactorNum) / ContinuedFaultFactorDenom
-const weightDenom uint64 = 1_000_000_000_000_000_000
+const weightDenom = reward.Denom
 
 // PledgePenaltyForContinuedFault calculates the penalty for a sector continuing faulty for another
 // proving period.

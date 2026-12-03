@@ -9,6 +9,7 @@ import (
 	"github.com/filecoin-project/go-state-types/abi"
 	"github.com/filecoin-project/go-state-types/big"
 	"github.com/filecoin-project/go-state-types/builtin"
+	"github.com/filecoin-project/go-state-types/builtin/v20/reward"
 	"github.com/filecoin-project/go-state-types/builtin/v20/util/smoothing"
 	cid "github.com/ipfs/go-cid"
 	"github.com/stretchr/testify/require"
@@ -27,8 +28,8 @@ func TestSerializationDeferredCronEventParams(t *testing.T) {
 		hex    string
 	}{
 		{"zero weight", 0, "84420102824200014201028242000342010400"},
-		{"half weight", 500_000_000_000_000_000, "8442010282420001420102824200034201041b06f05b59d3b20000"},
-		{"full weight", 1_000_000_000_000_000_000, "8442010282420001420102824200034201041b0de0b6b3a7640000"},
+		{"half weight", reward.Denom / 2, "8442010282420001420102824200034201041b06f05b59d3b20000"},
+		{"full weight", reward.Denom, "8442010282420001420102824200034201041b0de0b6b3a7640000"},
 	}
 
 	for _, tc := range testCases {
