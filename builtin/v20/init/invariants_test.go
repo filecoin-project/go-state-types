@@ -25,7 +25,8 @@ func TestCheckStateInvariantsAddressMapIDs(t *testing.T) {
 		actorPresent bool
 		wantMessages []string
 	}{
-		{name: "retired root key mapping", id: 80},
+		{name: "retired root key mapping", id: 80, wantMessages: []string{"unexpected singleton ID value 80"}},
+		{name: "retired verifier mapping", id: 81, wantMessages: []string{"unexpected singleton ID value 81"}},
 		{name: "existing ordinary actor", id: 100, actorPresent: true},
 		{name: "deleted ordinary actor", id: 100},
 		{

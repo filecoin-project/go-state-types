@@ -13,6 +13,11 @@ var (
 	CronActorAddr          = mustMakeAddress(3)
 	StoragePowerActorAddr  = mustMakeAddress(4)
 	StorageMarketActorAddr = mustMakeAddress(5)
+
+	// FIP-0121 removed these actors. Historical state and migrations still use their addresses.
+	VerifiedRegistryActorAddr = mustMakeAddress(6)
+	DatacapActorAddr          = mustMakeAddress(7)
+
 	// Distinguished AccountActor that is the destination of all burnt funds.
 	BurntFundsActorAddr = mustMakeAddress(99)
 

@@ -13,6 +13,7 @@ import (
 	datacap19 "github.com/filecoin-project/go-state-types/builtin/v19/datacap"
 	init19 "github.com/filecoin-project/go-state-types/builtin/v19/init"
 	market19 "github.com/filecoin-project/go-state-types/builtin/v19/market"
+	multisig19 "github.com/filecoin-project/go-state-types/builtin/v19/multisig"
 	power19 "github.com/filecoin-project/go-state-types/builtin/v19/power"
 	reward19 "github.com/filecoin-project/go-state-types/builtin/v19/reward"
 	system19 "github.com/filecoin-project/go-state-types/builtin/v19/system"
@@ -76,15 +77,15 @@ func TestCheckStateInvariantsAfterFilPlusRemoval(t *testing.T) {
 
 	rootAddress, err := address.NewIDAddress(80)
 	require.NoError(t, err)
-	rootKey, err := address.NewSecp256k1Address([]byte("FIP-0121 root account"))
+	signerKey, err := address.NewSecp256k1Address([]byte("root multisig signer"))
 	require.NoError(t, err)
 	initState, err := init19.ConstructState(adtStore, "fip0121-test")
 	require.NoError(t, err)
-	addressMap, err := adt19.AsMap(adtStore, initState.AddressMap, builtin.DefaultHamtBitwidth)
+	signer, err := initState.MapAddressToNewID(adtStore, signerKey)
 	require.NoError(t, err)
-	rootID := cbg.CborInt(80)
-	require.NoError(t, addressMap.Put(abi.AddrKey(rootKey), &rootID))
-	initState.AddressMap, err = addressMap.Root()
+	signerID, err := address.IDFromAddress(signer)
+	require.NoError(t, err)
+	pendingTxns, err := adt19.StoreEmptyMap(adtStore, builtin.DefaultHamtBitwidth)
 	require.NoError(t, err)
 
 	rewardState, err := reward19.ConstructState(adtStore, big.Zero())
@@ -107,7 +108,11 @@ func TestCheckStateInvariantsAfterFilPlusRemoval(t *testing.T) {
 	install(6, "verifiedregistry", verifregState, big.NewInt(3))
 	install(7, "datacap", datacapState, big.NewInt(5))
 	install(10, "eam", []struct{}{}, big.Zero())
-	install(80, "account", &account19.State{Address: rootKey}, big.NewInt(7))
+	install(80, "multisig", &multisig19.State{
+		Signers: []address.Address{signer}, NumApprovalsThreshold: 1,
+		InitialBalance: big.Zero(), PendingTxns: pendingTxns,
+	}, big.NewInt(7))
+	install(signerID, "account", &account19.State{Address: signerKey}, big.Zero())
 	verifierKey, err := address.NewBLSAddress(make([]byte, 48))
 	require.NoError(t, err)
 	install(81, "account", &account19.State{Address: verifierKey}, big.NewInt(11))

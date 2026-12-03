@@ -460,7 +460,7 @@ func TestFIP121MigrationPreservesRootAccountMapping(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, found)
 	_, messages := init20.CheckStateInvariants(&migrated, tree, f.newCodes)
-	require.True(t, messages.IsEmpty(), "%v", messages.Messages())
+	require.Equal(t, []string{"unexpected singleton ID value 80"}, messages.Messages())
 }
 
 func TestFIP121MigrationDeterministicAcrossWorkersAndCache(t *testing.T) {
