@@ -9,7 +9,7 @@ import (
 )
 
 func transferBalanceAndDeleteVerifregDataCap(actorsIn *builtin.ActorTree) error {
-	verifregKeyAddrs, err := addr.NewIDAddress(80)
+	rootVerifierAddr, err := addr.NewIDAddress(80)
 	if err != nil {
 		return xerrors.Errorf("failed to create verifreg root address: %w", err)
 	}
@@ -18,14 +18,18 @@ func transferBalanceAndDeleteVerifregDataCap(actorsIn *builtin.ActorTree) error 
 		return xerrors.Errorf("failed to create genesis verifier address: %w", err)
 	}
 
-	var actorsToDelete = map[string]addr.Address{
-		"Verifreg":         builtin.VerifiedRegistryActorAddr,
-		"Datacap":          builtin.DatacapActorAddr,
-		"Verifreg Root":    verifregKeyAddrs,
-		"Genesis Verifier": verifierAddr,
+	actorsToDelete := []struct {
+		name     string
+		address  addr.Address
+		required bool
+	}{
+		{"Verifreg", builtin.VerifiedRegistryActorAddr, true},
+		{"Datacap", builtin.DatacapActorAddr, true},
+		{"Verifreg Root", rootVerifierAddr, false},
+		{"Genesis Verifier", verifierAddr, false},
 	}
 
-	act, found, err := actorsIn.GetActorV5(builtin.BurntFundsActorAddr)
+	burntFundsActor, found, err := actorsIn.GetActorV5(builtin.BurntFundsActorAddr)
 	if err != nil {
 		return xerrors.Errorf("failed to get burnt funds actor from store: %w", err)
 	}
@@ -34,24 +38,22 @@ func transferBalanceAndDeleteVerifregDataCap(actorsIn *builtin.ActorTree) error 
 		return xerrors.Errorf("burnt funds actor not found")
 	}
 
-	for name, addrs := range actorsToDelete {
-		actr, afound, err := actorsIn.GetActorV5(addrs)
+	for _, entry := range actorsToDelete {
+		removedActor, found, err := actorsIn.GetActorV5(entry.address)
 		if err != nil {
-			return xerrors.Errorf("failed to get %s actor from store: %w", name, err)
+			return xerrors.Errorf("failed to get %s actor from store: %w", entry.name, err)
 		}
-
-		if afound {
-			if err := actorsIn.Map.Delete(abi.AddrKey(addrs)); err != nil {
-				return xerrors.Errorf("failed to delete %s actor from store: %w", name, err)
+		if !found {
+			if entry.required {
+				return xerrors.Errorf("%s actor not found", entry.name)
 			}
-			// Transfer balance to burnt funds actor
-			act.Balance = big.Add(act.Balance, actr.Balance)
-		} else {
-			if addrs != verifregKeyAddrs && addrs != verifierAddr {
-				return xerrors.Errorf("%s actor not found", name)
-			}
+			continue
 		}
+		if err := actorsIn.Map.Delete(abi.AddrKey(entry.address)); err != nil {
+			return xerrors.Errorf("failed to delete %s actor from store: %w", entry.name, err)
+		}
+		burntFundsActor.Balance = big.Add(burntFundsActor.Balance, removedActor.Balance)
 	}
 
-	return actorsIn.SetActorV5(builtin.BurntFundsActorAddr, act)
+	return actorsIn.SetActorV5(builtin.BurntFundsActorAddr, burntFundsActor)
 }
