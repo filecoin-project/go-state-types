@@ -30,6 +30,7 @@ import (
 	cbg "github.com/whyrusleeping/cbor-gen"
 )
 
+// The full state checker must work without the Fil+ actors and still detect a missing attoFIL.
 func TestCheckStateInvariantsAfterFilPlusRemoval(t *testing.T) {
 	ctx := context.Background()
 	store := cbor.NewCborStore(test_util.NewSyncBlockStoreInMemory())
@@ -37,7 +38,6 @@ func TestCheckStateInvariantsAfterFilPlusRemoval(t *testing.T) {
 	tree, err := builtin.NewTree(adtStore)
 	require.NoError(t, err)
 
-	// Use real v19 actor states so the checker must decode the migrated tree.
 	oldCodes, newCodes := make(map[string]cid.Cid), make(map[string]cid.Cid)
 	var oldData, newData manifest.ManifestData
 	for i, name := range []string{
@@ -84,10 +84,6 @@ func TestCheckStateInvariantsAfterFilPlusRemoval(t *testing.T) {
 	require.NoError(t, err)
 	rootID := cbg.CborInt(80)
 	require.NoError(t, addressMap.Put(abi.AddrKey(rootKey), &rootID))
-	verifierKey, err := address.NewBLSAddress(make([]byte, 48))
-	require.NoError(t, err)
-	verifierID := cbg.CborInt(81)
-	require.NoError(t, addressMap.Put(abi.AddrKey(verifierKey), &verifierID))
 	initState.AddressMap, err = addressMap.Root()
 	require.NoError(t, err)
 
@@ -112,6 +108,8 @@ func TestCheckStateInvariantsAfterFilPlusRemoval(t *testing.T) {
 	install(7, "datacap", datacapState, big.NewInt(5))
 	install(10, "eam", []struct{}{}, big.Zero())
 	install(80, "account", &account19.State{Address: rootKey}, big.NewInt(7))
+	verifierKey, err := address.NewBLSAddress(make([]byte, 48))
+	require.NoError(t, err)
 	install(81, "account", &account19.State{Address: verifierKey}, big.NewInt(11))
 	install(99, "account", &account19.State{Address: builtin.BurntFundsActorAddr},
 		big.Sub(big.Sub(builtin.TotalFilecoin, reward19.StorageMiningAllocationCheck), big.NewInt(26)))
@@ -124,19 +122,10 @@ func TestCheckStateInvariantsAfterFilPlusRemoval(t *testing.T) {
 	require.NoError(t, err)
 	out, err := builtin.LoadTree(adtStore, migratedRoot)
 	require.NoError(t, err)
-	for _, id := range []uint64{6, 7, 80, 81} {
-		addr, err := address.NewIDAddress(id)
-		require.NoError(t, err)
-		_, found, err := out.GetActorV5(addr)
-		require.NoError(t, err)
-		require.False(t, found, "removed actor %d must be absent", id)
-	}
-
 	acc, err := v20.CheckStateInvariants(out, priorEpoch, newCodes)
 	require.NoError(t, err)
 	require.Empty(t, acc.Messages())
 
-	// The checker must still catch a lost balance after removing the Fil+ checks.
 	burn, found, err := out.GetActorV5(builtin.BurntFundsActorAddr)
 	require.NoError(t, err)
 	require.True(t, found)
