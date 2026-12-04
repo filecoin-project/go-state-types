@@ -28,6 +28,8 @@ type ThisEpochRewardReturn struct {
 	ThisEpochRewardSmoothed smoothing.FilterEstimate
 	// ThisEpochBaselinePower is the baseline power targeted in the current epoch.
 	ThisEpochBaselinePower abi.StoragePower
+	// ThisEpochImplicitStreamWeight is the implicit reward stream's weight for this epoch, with 10^18 representing 100%.
+	ThisEpochImplicitStreamWeight uint64
 }
 
 // SetWeightRecordsParams queues a cancellable batch of replacement weight records.
