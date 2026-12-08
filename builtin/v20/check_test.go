@@ -2,7 +2,6 @@ package v20_test
 
 import (
 	"context"
-	"maps"
 	"testing"
 
 	"github.com/filecoin-project/go-address"
@@ -41,7 +40,7 @@ func TestCheckStateInvariantsAfterFilPlusRemoval(t *testing.T) {
 	tree, err := builtin.NewTree(adtStore)
 	require.NoError(t, err)
 
-	oldCodes, newCodes := make(map[string]cid.Cid), make(map[string]cid.Cid)
+	oldCodes := make(map[string]cid.Cid)
 	var oldData, newData manifest.ManifestData
 	for i, name := range []string{
 		"system", "init", "cron", "account", "storagepower", "storageminer",
@@ -55,9 +54,9 @@ func TestCheckStateInvariantsAfterFilPlusRemoval(t *testing.T) {
 		if name == "verifiedregistry" || name == "datacap" {
 			continue
 		}
-		newCodes[name], err = store.Put(ctx, &newTag)
+		newCode, err := store.Put(ctx, &newTag)
 		require.NoError(t, err)
-		newData.Entries = append(newData.Entries, manifest.ManifestEntry{Name: name, Code: newCodes[name]})
+		newData.Entries = append(newData.Entries, manifest.ManifestEntry{Name: name, Code: newCode})
 	}
 	oldManifestData, err := store.Put(ctx, &oldData)
 	require.NoError(t, err)
@@ -129,18 +128,24 @@ func TestCheckStateInvariantsAfterFilPlusRemoval(t *testing.T) {
 	require.NoError(t, err)
 	var actorTypes builtin.ActorTypes
 	require.NoError(t, store.Get(ctx, actorTypesCID, &actorTypes))
-	require.Equal(t, newManifest, actorTypes.Manifest)
+	index, err := manifest.LoadForStateTreeV6(ctx, store, actorTypes.Manifest)
+	require.NoError(t, err)
 	out, err := builtin.LoadTree(adtStore, migratedRoot)
 	require.NoError(t, err)
-	acc, err := v20.CheckStateInvariants(out, priorEpoch, newCodes)
+	acc, err := v20.CheckStateInvariants(out, priorEpoch, index.ByName)
 	require.NoError(t, err)
 	require.Empty(t, acc.Messages())
 
 	t.Run("actor type missing from manifest", func(t *testing.T) {
-		missingAccount := maps.Clone(newCodes)
-		delete(missingAccount, manifest.AccountKey)
-		_, err := v20.CheckStateInvariants(out, priorEpoch, missingAccount)
-		require.ErrorContains(t, err, `actor type "account"`)
+		tree, err := builtin.LoadTree(adtStore, migratedRoot)
+		require.NoError(t, err)
+		actor, found, err := tree.GetActorV6(signer)
+		require.NoError(t, err)
+		require.True(t, found)
+		actor.Type = manifest.DatacapKey
+		require.NoError(t, tree.SetActorV6(signer, actor))
+		_, err = v20.CheckStateInvariants(tree, priorEpoch, index.ByName)
+		require.ErrorContains(t, err, `actor type "datacap" at `+signer.String())
 	})
 
 	t.Run("system actor links a legacy manifest", func(t *testing.T) {
@@ -152,7 +157,7 @@ func TestCheckStateInvariantsAfterFilPlusRemoval(t *testing.T) {
 		system.Head, err = store.Put(ctx, &system19.State{BuiltinActors: oldManifestData})
 		require.NoError(t, err)
 		require.NoError(t, tree.SetActorV6(builtin.SystemActorAddr, system))
-		acc, err := v20.CheckStateInvariants(tree, priorEpoch, newCodes)
+		acc, err := v20.CheckStateInvariants(tree, priorEpoch, index.ByName)
 		require.NoError(t, err)
 		require.Len(t, acc.Messages(), 1)
 		require.Contains(t, acc.Messages()[0], "must be the empty tuple")
@@ -163,7 +168,7 @@ func TestCheckStateInvariantsAfterFilPlusRemoval(t *testing.T) {
 	require.True(t, found)
 	burn.Balance = big.Sub(burn.Balance, big.NewInt(1))
 	require.NoError(t, out.SetActorV6(builtin.BurntFundsActorAddr, burn))
-	acc, err = v20.CheckStateInvariants(out, priorEpoch, newCodes)
+	acc, err = v20.CheckStateInvariants(out, priorEpoch, index.ByName)
 	require.NoError(t, err)
 	require.Len(t, acc.Messages(), 1)
 	require.Contains(t, acc.Messages()[0], "total token balance")

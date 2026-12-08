@@ -16,7 +16,7 @@ type StateSummary struct {
 	NextID  abi.ActorID
 }
 
-// CheckStateInvariants checks the init address map against the V6 actors and manifest of the same state root.
+// CheckStateInvariants checks Init's address map against the supplied actor tree.
 func CheckStateInvariants(st *State, tree *builtin.ActorTree, actorCodes map[string]cid.Cid) (*StateSummary, *builtin.MessageAccumulator) {
 	acc := &builtin.MessageAccumulator{}
 	store := tree.Store

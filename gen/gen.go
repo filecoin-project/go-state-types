@@ -17,7 +17,7 @@ func main() {
 	); err != nil {
 		panic(err)
 	}
-	// The only text field in the actor records is the FIP-0123 type name.
+	// cbor-gen uses the generator-wide limit when decoding the V6 actor type name.
 	actorGen := gen.Gen{MaxStringLength: 16}
 	if err := actorGen.WriteTupleEncodersToFile("./builtin/cbor_gen.go", "builtin",
 		builtin.ActorV4{},

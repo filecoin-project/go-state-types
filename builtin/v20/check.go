@@ -24,7 +24,8 @@ import (
 	"github.com/filecoin-project/go-state-types/manifest"
 )
 
-// CheckStateInvariants checks a V6 actors tree against the manifest linked from the same state root.
+// CheckStateInvariants expects actorCodes from the same state root as tree.
+// A nil error can still return invariant violations in the accumulator.
 func CheckStateInvariants(tree *builtin.ActorTree, priorEpoch abi.ChainEpoch, actorCodes map[string]cid.Cid) (*builtin.MessageAccumulator, error) {
 	acc := &builtin.MessageAccumulator{}
 	totalFIl := big.Zero()

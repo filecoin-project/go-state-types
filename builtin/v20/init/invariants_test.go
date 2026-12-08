@@ -1,6 +1,7 @@
 package init_test
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/filecoin-project/go-address"
@@ -19,6 +20,8 @@ import (
 func TestDelegatedAddressByActorType(t *testing.T) {
 	delegated, err := address.NewDelegatedAddress(10, make([]byte, 20))
 	require.NoError(t, err)
+	other, err := address.NewDelegatedAddress(10, bytes.Repeat([]byte{1}, 20))
+	require.NoError(t, err)
 	for _, tc := range []struct {
 		name       string
 		actorType  string
@@ -30,6 +33,7 @@ func TestDelegatedAddressByActorType(t *testing.T) {
 		{"ethaccount", manifest.EthAccountKey, &delegated, ""},
 		{"account", manifest.AccountKey, &delegated, "not supposed to have a delegated address"},
 		{"missing actor address", manifest.EvmKey, nil, "address field in actor state differs"},
+		{"mismatched actor address", manifest.EvmKey, &other, "address field in actor state differs"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := adt.WrapStore(t.Context(), cbor.NewMemCborStore())

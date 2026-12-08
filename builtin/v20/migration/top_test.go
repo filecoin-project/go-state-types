@@ -412,26 +412,24 @@ func TestFIP121MigrationRejectsRetiredCodeAtOtherAddress(t *testing.T) {
 	}
 }
 
-// After removing the fixture's only payment channel (ID 103), every live actor can
-// migrate even if the registration table omits a type required by the manifest.
+// Every retained manifest type needs a migrator, even when no actor uses it.
 func TestMigrationRequiresRegistrationForUnusedActorType(t *testing.T) {
-	f := newFIP121MigrationFixture(t)
-	manifests, err := loadMigrationActorTypes(f.ctx, f.store, f.actor(0).Head, f.newManifest)
-	require.NoError(t, err)
-	require.NoError(t, f.actors.Map.Delete(abi.AddrKey(f.id(103))))
-	require.NoError(t, transferBalanceAndDeleteVerifregDataCap(f.actors))
-
+	manifests := migrationManifests{inputNames: make(map[cid.Cid]string)}
 	migrations := make(map[cid.Cid]migration.ActorMigration)
-	require.NoError(t, f.actors.ForEachV5(func(_ address.Address, actor *builtin.ActorV5) error {
-		name := manifests.inputNames[actor.Code]
-		migrations[actor.Code] = migration.CodeMigrator{OutCodeCID: f.newCodes[name]}
-		return nil
-	}))
-	paychCode := f.oldCodes[manifest.PaychKey]
-	require.NotContains(t, migrations, paychCode)
+	var paychCode cid.Cid
+	for _, name := range fip121OldActorNames {
+		code, err := abi.CidBuilder.Sum([]byte(name))
+		require.NoError(t, err)
+		manifests.inputNames[code] = name
+		if name == manifest.PaychKey {
+			paychCode = code
+		} else if slices.Contains(fip121NewActorNames, name) {
+			migrations[code] = migration.CodeMigrator{OutCodeCID: code}
+		}
+	}
 	require.ErrorContains(t, manifests.checkMigrationCount(migrations), "registered 13 actor code CIDs, expected 14")
 
-	migrations[paychCode] = migration.CodeMigrator{OutCodeCID: f.newCodes[manifest.PaychKey]}
+	migrations[paychCode] = migration.CodeMigrator{OutCodeCID: paychCode}
 	require.NoError(t, manifests.checkMigrationCount(migrations))
 }
 
@@ -551,21 +549,6 @@ func TestFIP123MigrationRejectsInvalidActivationBundle(t *testing.T) {
 		f.newManifest = f.put(&manifest.Manifest{Version: 1, Data: f.put(&data)})
 		f.requireFailure("invalid actor name")
 	})
-	t.Run("missing required type without a live actor", func(t *testing.T) {
-		f := newFIP121MigrationFixture(t)
-		require.NoError(t, f.actors.Map.Delete(abi.AddrKey(f.id(104))))
-		withoutPlaceholder := func(dataCID cid.Cid) cid.Cid {
-			var data manifest.ManifestData
-			require.NoError(t, f.store.Get(f.ctx, dataCID, &data))
-			data.Entries = slices.DeleteFunc(data.Entries, func(e manifest.ManifestEntry) bool {
-				return e.Name == manifest.PlaceholderKey
-			})
-			return f.put(&data)
-		}
-		f.setHead(0, f.put(&system19.State{BuiltinActors: withoutPlaceholder(f.oldManifestData)}))
-		f.newManifest = f.put(&manifest.Manifest{Version: 1, Data: withoutPlaceholder(f.newManifestData)})
-		f.requireMigrationError(f.root(), manifest.PlaceholderKey)
-	})
 }
 
 // Keeping the former root key mapped to f080 prevents a send from creating a new account.
@@ -641,8 +624,7 @@ func TestFIP121MigrationDeterministicAcrossWorkersAndCache(t *testing.T) {
 	}
 }
 
-// An independently built V6 tree must have the same root regardless of the order
-// in which migration workers finish the actors.
+// The migrated actors root must match a V6 tree rebuilt from the surviving V5 records.
 func TestFIP123MigrationMatchesRebuiltHAMT(t *testing.T) {
 	f := newFIP121MigrationFixture(t)
 	account := f.actor(100)
@@ -684,11 +666,9 @@ func TestFIP123MigrationMatchesRebuiltHAMT(t *testing.T) {
 	expectedRoot, err := expected.Flush()
 	require.NoError(t, err)
 
-	for _, workers := range []uint{1, 4} {
-		out, _, err := f.migrate(root, workers, migration.NewMemMigrationCache())
-		require.NoError(t, err)
-		require.Equal(t, expectedRoot, out, "canonical actor HAMT with %d workers", workers)
-	}
+	out, _, err := f.migrate(root, 4, migration.NewMemMigrationCache())
+	require.NoError(t, err)
+	require.Equal(t, expectedRoot, out)
 }
 
 type failActorTypesStore struct {

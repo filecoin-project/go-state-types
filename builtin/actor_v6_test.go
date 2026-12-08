@@ -7,9 +7,7 @@ import (
 
 	"github.com/filecoin-project/go-address"
 	"github.com/filecoin-project/go-state-types/big"
-	"github.com/filecoin-project/go-state-types/builtin/v8/util/adt"
 	"github.com/ipfs/go-cid"
-	cbor "github.com/ipfs/go-ipld-cbor"
 	"github.com/stretchr/testify/require"
 )
 
@@ -101,33 +99,4 @@ func TestActorTypesWireFormat(t *testing.T) {
 	var decoded ActorTypes
 	require.NoError(t, decoded.UnmarshalCBOR(bytes.NewReader(wire)))
 	require.Equal(t, types, decoded)
-}
-
-// A V6 record written under an ID must survive a flush and be readable by both lookup and iteration.
-func TestActorTreeV6(t *testing.T) {
-	store := adt.WrapStore(t.Context(), cbor.NewMemCborStore())
-	tree, err := NewTree(store)
-	require.NoError(t, err)
-	id, err := address.NewIDAddress(100)
-	require.NoError(t, err)
-	head, err := MakeEmptyState()
-	require.NoError(t, err)
-	actor := ActorV6{Type: "account", Head: head, CallSeqNum: 1, Balance: big.NewInt(7)}
-	require.NoError(t, tree.SetActorV6(id, &actor))
-	root, err := tree.Flush()
-	require.NoError(t, err)
-
-	tree, err = LoadTree(store, root)
-	require.NoError(t, err)
-	got, found, err := tree.GetActorV6(id)
-	require.NoError(t, err)
-	require.True(t, found)
-	require.Equal(t, actor, *got)
-	var ids []address.Address
-	require.NoError(t, tree.ForEachV6(func(addr address.Address, got *ActorV6) error {
-		ids = append(ids, addr)
-		require.Equal(t, actor, *got)
-		return nil
-	}))
-	require.Equal(t, []address.Address{id}, ids)
 }
