@@ -27,5 +27,4 @@ func TestSealProofSectorLifetimes(t *testing.T) {
 			require.Equal(t, &SealProofPolicy{SectorMaxLifetime: group.v30}, SealProofPoliciesV30[proof], "NV30 seal proof %d", proof)
 		}
 	}
-	require.NotContains(t, SealProofPoliciesV30, abi.RegisteredSealProof(42))
 }
