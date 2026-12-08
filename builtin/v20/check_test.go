@@ -2,6 +2,7 @@ package v20_test
 
 import (
 	"context"
+	"maps"
 	"testing"
 
 	"github.com/filecoin-project/go-address"
@@ -123,20 +124,45 @@ func TestCheckStateInvariantsAfterFilPlusRemoval(t *testing.T) {
 	require.NoError(t, err)
 
 	priorEpoch := rewardState.Epoch - 1
-	migratedRoot, err := migration20.MigrateStateTree(ctx, store, newManifest, root, priorEpoch,
+	migratedRoot, actorTypesCID, err := migration20.MigrateStateTree(ctx, store, newManifest, root, priorEpoch,
 		migration.Config{MaxWorkers: 2}, invariantMigrationLogger{t}, migration.NewMemMigrationCache())
 	require.NoError(t, err)
+	var actorTypes builtin.ActorTypes
+	require.NoError(t, store.Get(ctx, actorTypesCID, &actorTypes))
+	require.Equal(t, newManifest, actorTypes.Manifest)
 	out, err := builtin.LoadTree(adtStore, migratedRoot)
 	require.NoError(t, err)
 	acc, err := v20.CheckStateInvariants(out, priorEpoch, newCodes)
 	require.NoError(t, err)
 	require.Empty(t, acc.Messages())
 
-	burn, found, err := out.GetActorV5(builtin.BurntFundsActorAddr)
+	t.Run("actor type missing from manifest", func(t *testing.T) {
+		missingAccount := maps.Clone(newCodes)
+		delete(missingAccount, manifest.AccountKey)
+		_, err := v20.CheckStateInvariants(out, priorEpoch, missingAccount)
+		require.ErrorContains(t, err, `actor type "account"`)
+	})
+
+	t.Run("system actor links a legacy manifest", func(t *testing.T) {
+		tree, err := builtin.LoadTree(adtStore, migratedRoot)
+		require.NoError(t, err)
+		system, found, err := tree.GetActorV6(builtin.SystemActorAddr)
+		require.NoError(t, err)
+		require.True(t, found)
+		system.Head, err = store.Put(ctx, &system19.State{BuiltinActors: oldManifestData})
+		require.NoError(t, err)
+		require.NoError(t, tree.SetActorV6(builtin.SystemActorAddr, system))
+		acc, err := v20.CheckStateInvariants(tree, priorEpoch, newCodes)
+		require.NoError(t, err)
+		require.Len(t, acc.Messages(), 1)
+		require.Contains(t, acc.Messages()[0], "must be the empty tuple")
+	})
+
+	burn, found, err := out.GetActorV6(builtin.BurntFundsActorAddr)
 	require.NoError(t, err)
 	require.True(t, found)
 	burn.Balance = big.Sub(burn.Balance, big.NewInt(1))
-	require.NoError(t, out.SetActorV5(builtin.BurntFundsActorAddr, burn))
+	require.NoError(t, out.SetActorV6(builtin.BurntFundsActorAddr, burn))
 	acc, err = v20.CheckStateInvariants(out, priorEpoch, newCodes)
 	require.NoError(t, err)
 	require.Len(t, acc.Messages(), 1)

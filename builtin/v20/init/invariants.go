@@ -16,7 +16,7 @@ type StateSummary struct {
 	NextID  abi.ActorID
 }
 
-// Checks internal invariants of init state.
+// CheckStateInvariants checks the init address map against the V6 actors and manifest of the same state root.
 func CheckStateInvariants(st *State, tree *builtin.ActorTree, actorCodes map[string]cid.Cid) (*StateSummary, *builtin.MessageAccumulator) {
 	acc := &builtin.MessageAccumulator{}
 	store := tree.Store
@@ -61,31 +61,25 @@ func CheckStateInvariants(st *State, tree *builtin.ActorTree, actorCodes map[str
 
 		idaddr, err := addr.NewIDAddress(uint64(actorId))
 		acc.RequireNoError(err, "unable to convert actorId %v to id address", actorId)
-		actor, found, err := tree.GetActorV5(idaddr)
+		actor, found, err := tree.GetActorV6(idaddr)
 		acc.RequireNoError(err, "unable to retrieve actor with idaddr %v", idaddr)
-		if !found {
-			return nil // this can happen if actor self destructs as init is not informed
+		// The address map retains entries when actors are deleted.
+		if err != nil || !found {
+			return nil
 		}
+		_, knownType := actorCodes[actor.Type]
+		acc.Require(knownType, "actor type %q at %v is missing from the state manifest", actor.Type, idaddr)
+		canHaveDelegatedAddress := actor.Type == manifest.EthAccountKey || actor.Type == manifest.EvmKey || actor.Type == manifest.PlaceholderKey
 		if keyAddr.Protocol() == addr.Delegated {
-			acc.Require(canHaveDelegatedAddress(actor, actorCodes), "actor %v not supposed to have a delegated address", idaddr)
+			acc.Require(canHaveDelegatedAddress, "actor %v not supposed to have a delegated address", idaddr)
 		}
-
-		// we expect the address field to be populated for the below actors
-		if (actor.Code == actorCodes[manifest.EthAccountKey] ||
-			actor.Code == actorCodes[manifest.EvmKey] ||
-			actor.Code == actorCodes[manifest.PlaceholderKey]) &&
-			keyAddr.Protocol() != addr.Actor {
-			acc.Require(keyAddr == *actor.DelegatedAddress, "address field in actor state differs from addr available in init actor map: actor=%v, init=%v", *actor.DelegatedAddress, keyAddr)
+		if canHaveDelegatedAddress && keyAddr.Protocol() != addr.Actor {
+			acc.Require(actor.DelegatedAddress != nil && *actor.DelegatedAddress == keyAddr,
+				"address field in actor state differs from addr available in init actor map: actor=%v, init=%v", actor.DelegatedAddress, keyAddr)
 		}
 
 		return nil
 	})
 	acc.RequireNoError(err, "error iterating address map")
 	return initSummary, acc
-}
-
-func canHaveDelegatedAddress(actor *builtin.ActorV5, actorCodes map[string]cid.Cid) bool {
-	return actor.Code == actorCodes[manifest.EthAccountKey] ||
-		actor.Code == actorCodes[manifest.EvmKey] ||
-		actor.Code == actorCodes[manifest.PlaceholderKey]
 }

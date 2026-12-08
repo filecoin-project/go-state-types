@@ -17,9 +17,13 @@ func main() {
 	); err != nil {
 		panic(err)
 	}
-	if err := gen.WriteTupleEncodersToFile("./builtin/cbor_gen.go", "builtin",
+	// The only text field in the actor records is the FIP-0123 type name.
+	actorGen := gen.Gen{MaxStringLength: 16}
+	if err := actorGen.WriteTupleEncodersToFile("./builtin/cbor_gen.go", "builtin",
 		builtin.ActorV4{},
 		builtin.ActorV5{},
+		builtin.ActorV6{},
+		builtin.ActorTypes{},
 	); err != nil {
 		panic(err)
 	}

@@ -1,24 +1,9 @@
 package system
 
-import (
-	"context"
+import "github.com/filecoin-project/go-state-types/builtin/v20/util/adt"
 
-	"github.com/ipfs/go-cid"
-	"golang.org/x/xerrors"
+type State struct{}
 
-	"github.com/filecoin-project/go-state-types/builtin/v20/util/adt"
-	"github.com/filecoin-project/go-state-types/manifest"
-)
-
-type State struct {
-	BuiltinActors cid.Cid // ManifestData
-}
-
-func ConstructState(store adt.Store) (*State, error) {
-	empty, err := store.Put(context.TODO(), &manifest.ManifestData{})
-	if err != nil {
-		return nil, xerrors.Errorf("failed to create empty manifest: %w", err)
-	}
-
-	return &State{BuiltinActors: empty}, nil
+func ConstructState(_ adt.Store) (*State, error) {
+	return &State{}, nil
 }
