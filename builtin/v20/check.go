@@ -24,9 +24,8 @@ import (
 	"github.com/filecoin-project/go-state-types/manifest"
 )
 
-// Within this code, Go errors are not expected, but are often converted to messages so that execution
-// can continue to find more errors rather than fail with no insight.
-// Only errors thar are particularly troublesome to recover from should propagate as Go errors.
+// CheckStateInvariants expects actorCodes from the same state root as tree.
+// A nil error can still return invariant violations in the accumulator.
 func CheckStateInvariants(tree *builtin.ActorTree, priorEpoch abi.ChainEpoch, actorCodes map[string]cid.Cid) (*builtin.MessageAccumulator, error) {
 	acc := &builtin.MessageAccumulator{}
 	totalFIl := big.Zero()
@@ -46,7 +45,7 @@ func CheckStateInvariants(tree *builtin.ActorTree, priorEpoch abi.ChainEpoch, ac
 		return nil, err
 	}
 
-	if err := tree.ForEachV5(func(key address.Address, actor *builtin.ActorV5) error {
+	if err := tree.ForEachV6(func(key address.Address, actor *builtin.ActorV6) error {
 		acc := acc.WithPrefix("%v ", key) // Intentional shadow
 		if key.Protocol() != address.ID {
 			acc.Addf("unexpected address protocol in state tree root: %v", key)
@@ -60,10 +59,13 @@ func CheckStateInvariants(tree *builtin.ActorTree, priorEpoch abi.ChainEpoch, ac
 			}
 		}
 
-		switch actor.Code {
-		case actorCodes[manifest.SystemKey]:
-
-		case actorCodes[manifest.InitKey]:
+		if _, ok := actorCodes[actor.Type]; !ok {
+			return xerrors.Errorf("actor type %q at %v is missing from the state manifest", actor.Type, key)
+		}
+		switch actor.Type {
+		case manifest.SystemKey:
+			acc.Require(actor.Head == emptyObjectCid, "system actor head %v must be the empty tuple %v", actor.Head, emptyObjectCid)
+		case manifest.InitKey:
 			var st init_.State
 			if err := tree.Store.Get(tree.Store.Context(), actor.Head, &st); err != nil {
 				fmt.Println("init invariant error = ", err)
@@ -72,7 +74,7 @@ func CheckStateInvariants(tree *builtin.ActorTree, priorEpoch abi.ChainEpoch, ac
 			summary, msgs := init_.CheckStateInvariants(&st, tree, actorCodes)
 			acc.WithPrefix("init: ").AddAll(msgs)
 			initSummary = summary
-		case actorCodes[manifest.CronKey]:
+		case manifest.CronKey:
 			var st cron.State
 			if err := tree.Store.Get(tree.Store.Context(), actor.Head, &st); err != nil {
 				return err
@@ -80,7 +82,7 @@ func CheckStateInvariants(tree *builtin.ActorTree, priorEpoch abi.ChainEpoch, ac
 			summary, msgs := cron.CheckStateInvariants(&st, tree.Store)
 			acc.WithPrefix("cron: ").AddAll(msgs)
 			cronSummary = summary
-		case actorCodes[manifest.AccountKey]:
+		case manifest.AccountKey:
 			var st account.State
 			if err := tree.Store.Get(tree.Store.Context(), actor.Head, &st); err != nil {
 				return err
@@ -88,7 +90,7 @@ func CheckStateInvariants(tree *builtin.ActorTree, priorEpoch abi.ChainEpoch, ac
 			summary, msgs := account.CheckStateInvariants(&st, key)
 			acc.WithPrefix("account: ").AddAll(msgs)
 			accountSummaries = append(accountSummaries, summary)
-		case actorCodes[manifest.PowerKey]:
+		case manifest.PowerKey:
 			var st power.State
 			if err := tree.Store.Get(tree.Store.Context(), actor.Head, &st); err != nil {
 				return err
@@ -96,7 +98,7 @@ func CheckStateInvariants(tree *builtin.ActorTree, priorEpoch abi.ChainEpoch, ac
 			summary, msgs := power.CheckStateInvariants(&st, tree.Store)
 			acc.WithPrefix("power: ").AddAll(msgs)
 			powerSummary = summary
-		case actorCodes[manifest.MinerKey]:
+		case manifest.MinerKey:
 			var st miner.State
 			if err := tree.Store.Get(tree.Store.Context(), actor.Head, &st); err != nil {
 				return err
@@ -104,7 +106,7 @@ func CheckStateInvariants(tree *builtin.ActorTree, priorEpoch abi.ChainEpoch, ac
 			summary, msgs := miner.CheckStateInvariants(&st, tree.Store, actor.Balance)
 			acc.WithPrefix("miner: ").AddAll(msgs)
 			minerSummaries[key] = summary
-		case actorCodes[manifest.MarketKey]:
+		case manifest.MarketKey:
 			var st market.State
 			if err := tree.Store.Get(tree.Store.Context(), actor.Head, &st); err != nil {
 				return err
@@ -112,7 +114,7 @@ func CheckStateInvariants(tree *builtin.ActorTree, priorEpoch abi.ChainEpoch, ac
 			summary, msgs := market.CheckStateInvariants(&st, tree.Store, actor.Balance, priorEpoch)
 			acc.WithPrefix("market: ").AddAll(msgs)
 			marketSummary = summary
-		case actorCodes[manifest.PaychKey]:
+		case manifest.PaychKey:
 			var st paych.State
 			if err := tree.Store.Get(tree.Store.Context(), actor.Head, &st); err != nil {
 				return err
@@ -120,7 +122,7 @@ func CheckStateInvariants(tree *builtin.ActorTree, priorEpoch abi.ChainEpoch, ac
 			summary, msgs := paych.CheckStateInvariants(&st, tree.Store, actor.Balance)
 			acc.WithPrefix("paych: ").AddAll(msgs)
 			paychSummaries = append(paychSummaries, summary)
-		case actorCodes[manifest.MultisigKey]:
+		case manifest.MultisigKey:
 			var st multisig.State
 			if err := tree.Store.Get(tree.Store.Context(), actor.Head, &st); err != nil {
 				return err
@@ -128,7 +130,7 @@ func CheckStateInvariants(tree *builtin.ActorTree, priorEpoch abi.ChainEpoch, ac
 			summary, msgs := multisig.CheckStateInvariants(&st, tree.Store)
 			acc.WithPrefix("multisig: ").AddAll(msgs)
 			multisigSummaries = append(multisigSummaries, summary)
-		case actorCodes[manifest.RewardKey]:
+		case manifest.RewardKey:
 			var st reward.State
 			if err := tree.Store.Get(tree.Store.Context(), actor.Head, &st); err != nil {
 				return err
@@ -136,21 +138,21 @@ func CheckStateInvariants(tree *builtin.ActorTree, priorEpoch abi.ChainEpoch, ac
 			summary, msgs := reward.CheckStateInvariants(&st, tree.Store, priorEpoch, actor.Balance)
 			acc.WithPrefix("reward: ").AddAll(msgs)
 			rewardSummary = summary
-		case actorCodes[manifest.EvmKey]:
+		case manifest.EvmKey:
 			var st evm.State
 			if err := tree.Store.Get(tree.Store.Context(), actor.Head, &st); err != nil {
 				return err
 			}
 			msgs := evm.CheckStateInvariants(&st, tree.Store)
 			acc.WithPrefix("evm: ").AddAll(msgs)
-		case actorCodes[manifest.PlaceholderKey]:
+		case manifest.PlaceholderKey:
 			acc.Require(actor.Head == emptyObjectCid, "Placeholder actor head %v unequal to emptyObjectCid %v", actor.Head, emptyObjectCid)
-		case actorCodes[manifest.EthAccountKey]:
+		case manifest.EthAccountKey:
 			acc.Require(actor.Head == emptyObjectCid, "EthAccount actor head %v unequal to emptyObjectCid %v", actor.Head, emptyObjectCid)
-		case actorCodes[manifest.EamKey]:
+		case manifest.EamKey:
 			acc.Require(actor.Head == emptyObjectCid, "Eam actor head %s unequal to emptyObjectCid %s", actor.Head, emptyObjectCid)
 		default:
-			return xerrors.Errorf("unexpected actor code CID %v for address %v", actor.Code, key)
+			return xerrors.Errorf("unexpected actor type %q at %v", actor.Type, key)
 		}
 		return nil
 	}); err != nil {

@@ -3,8 +3,10 @@ package manifest_test
 import (
 	"testing"
 
+	cbor "github.com/ipfs/go-ipld-cbor"
 	"github.com/stretchr/testify/require"
 
+	"github.com/filecoin-project/go-state-types/abi"
 	"github.com/filecoin-project/go-state-types/actors"
 	"github.com/filecoin-project/go-state-types/manifest"
 )
@@ -53,4 +55,23 @@ func TestGetBuiltinActorsKeys(t *testing.T) {
 			require.Equal(t, tc.want, manifest.GetBuiltinActorsKeys(tc.version))
 		})
 	}
+}
+
+// A V6 bundle must supply placeholder code even when no placeholder actors exist.
+func TestLoadForStateTreeV6RequiresPlaceholder(t *testing.T) {
+	ctx := t.Context()
+	store := cbor.NewMemCborStore()
+	var data manifest.ManifestData
+	for _, name := range []string{manifest.SystemKey, manifest.InitKey, manifest.AccountKey, manifest.EamKey, manifest.EthAccountKey} {
+		code, err := abi.CidBuilder.Sum([]byte(name))
+		require.NoError(t, err)
+		data.Entries = append(data.Entries, manifest.ManifestEntry{Name: name, Code: code})
+	}
+	dataCID, err := store.Put(ctx, &data)
+	require.NoError(t, err)
+	root, err := store.Put(ctx, &manifest.Manifest{Version: 1, Data: dataCID})
+	require.NoError(t, err)
+
+	_, err = manifest.LoadForStateTreeV6(ctx, store, root)
+	require.ErrorContains(t, err, "required actor placeholder missing")
 }

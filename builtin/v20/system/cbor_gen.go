@@ -18,7 +18,7 @@ var _ = cid.Undef
 var _ = math.E
 var _ = sort.Sort
 
-var lengthBufState = []byte{129}
+var lengthBufState = []byte{128}
 
 func (t *State) MarshalCBOR(w io.Writer) error {
 	if t == nil {
@@ -30,12 +30,6 @@ func (t *State) MarshalCBOR(w io.Writer) error {
 
 	if _, err := cw.Write(lengthBufState); err != nil {
 		return err
-	}
-
-	// t.BuiltinActors (cid.Cid) (struct)
-
-	if err := cbg.WriteCid(cw, t.BuiltinActors); err != nil {
-		return xerrors.Errorf("failed to write cid field t.BuiltinActors: %w", err)
 	}
 
 	return nil
@@ -60,21 +54,9 @@ func (t *State) UnmarshalCBOR(r io.Reader) (err error) {
 		return fmt.Errorf("cbor input should be of type array")
 	}
 
-	if extra != 1 {
+	if extra != 0 {
 		return fmt.Errorf("cbor input had wrong number of fields")
 	}
 
-	// t.BuiltinActors (cid.Cid) (struct)
-
-	{
-
-		c, err := cbg.ReadCid(cr)
-		if err != nil {
-			return xerrors.Errorf("failed to read cid field t.BuiltinActors: %w", err)
-		}
-
-		t.BuiltinActors = c
-
-	}
 	return nil
 }

@@ -19,13 +19,28 @@ type ActorV4 struct {
 	Balance    big.Int // Token balance of the actor
 }
 
-// As above, but this is the actor state for state tree version 5 and above.
+// ActorV5 is the on-chain actor record for state tree version 5.
 type ActorV5 struct {
 	Code             cid.Cid          // CID representing the code associated with the actor
 	Head             cid.Cid          // CID of the head state object for the actor
 	CallSeqNum       uint64           // CallSeqNum for the next message to be received by the actor (non-zero for accounts only)
 	Balance          big.Int          // Token balance of the actor
 	DelegatedAddress *address.Address // Delegated (f4) actor address
+}
+
+// ActorV6 stores the actor's type name from the manifest linked by the same state root.
+type ActorV6 struct {
+	Type             string
+	Head             cid.Cid
+	CallSeqNum       uint64
+	Balance          big.Int
+	DelegatedAddress *address.Address
+}
+
+// ActorTypes is the block linked from the third field of a V6 state root.
+type ActorTypes struct {
+	ActorsVersion uint64  // Major version of the builtin actors bundle.
+	Manifest      cid.Cid // Root of the bundle manifest, which links to its name-to-code entries.
 }
 
 // A specialization of a map of ID-addresses to actor heads.
@@ -82,6 +97,15 @@ func (t *ActorTree) GetActorV5(addr address.Address) (*ActorV5, bool, error) {
 	return &actor, found, err
 }
 
+func (t *ActorTree) GetActorV6(addr address.Address) (*ActorV6, bool, error) {
+	if addr.Protocol() != address.ID {
+		return nil, false, xerrors.Errorf("non-ID address %v invalid as actor key", addr)
+	}
+	var actor ActorV6
+	found, err := t.Map.Get(abi.AddrKey(addr), &actor)
+	return &actor, found, err
+}
+
 // Sets the state associated with an address, overwriting if it already present.
 func (t *ActorTree) SetActorV4(addr address.Address, actor *ActorV4) error {
 	if addr.Protocol() != address.ID {
@@ -91,6 +115,13 @@ func (t *ActorTree) SetActorV4(addr address.Address, actor *ActorV4) error {
 }
 
 func (t *ActorTree) SetActorV5(addr address.Address, actor *ActorV5) error {
+	if addr.Protocol() != address.ID {
+		return xerrors.Errorf("non-ID address %v invalid as actor key", addr)
+	}
+	return t.Map.Put(abi.AddrKey(addr), actor)
+}
+
+func (t *ActorTree) SetActorV6(addr address.Address, actor *ActorV6) error {
 	if addr.Protocol() != address.ID {
 		return xerrors.Errorf("non-ID address %v invalid as actor key", addr)
 	}
@@ -111,6 +142,17 @@ func (t *ActorTree) ForEachV4(fn func(addr address.Address, actor *ActorV4) erro
 
 func (t *ActorTree) ForEachV5(fn func(addr address.Address, actor *ActorV5) error) error {
 	var val ActorV5
+	return t.Map.ForEach(&val, func(key string) error {
+		addr, err := address.NewFromBytes([]byte(key))
+		if err != nil {
+			return err
+		}
+		return fn(addr, &val)
+	})
+}
+
+func (t *ActorTree) ForEachV6(fn func(addr address.Address, actor *ActorV6) error) error {
+	var val ActorV6
 	return t.Map.ForEach(&val, func(key string) error {
 		addr, err := address.NewFromBytes([]byte(key))
 		if err != nil {
