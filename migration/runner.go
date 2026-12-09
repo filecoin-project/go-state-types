@@ -17,13 +17,26 @@ import (
 )
 
 func RunMigration(ctx context.Context, cfg Config, cache MigrationCache, store cbor.IpldStore, log Logger, actorsIn *builtin.ActorTree, migrations map[cid.Cid]ActorMigration) (*builtin.ActorTree, error) {
+	return RunMigrationWithActorWriter(ctx, cfg, cache, store, log, actorsIn, migrations,
+		func(tree *builtin.ActorTree, addr address.Address, _ cid.Cid, actor *builtin.ActorV5) error {
+			return tree.SetActorV5(addr, actor)
+		})
+}
+
+// RunMigrationWithActorWriter runs V5-input actor migrations. It calls writeActor
+// serially with the original code CID and the migrated record. The caller flushes the output tree.
+func RunMigrationWithActorWriter(
+	ctx context.Context, cfg Config, cache MigrationCache, store cbor.IpldStore, log Logger,
+	actorsIn *builtin.ActorTree, migrations map[cid.Cid]ActorMigration,
+	writeActor func(tree *builtin.ActorTree, addr address.Address, inputCode cid.Cid, migrated *builtin.ActorV5) error,
+) (*builtin.ActorTree, error) {
 	startTime := time.Now()
 
 	deferred := map[address.Address]struct{}{}
 	var deferredLk sync.Mutex
 
-	// Setup synchronization
-	grp, ctx := errgroup.WithContext(ctx)
+	// Wait cancels workerCtx. The output tree uses ctx so its caller can flush it after Wait.
+	grp, workerCtx := errgroup.WithContext(ctx)
 	// Input and output queues for workers.
 	jobCh := make(chan *migrationJob, cfg.JobQueueSize)
 	jobResultCh := make(chan *migrationJobResult, cfg.ResultQueueSize)
@@ -50,8 +63,8 @@ func RunMigration(ctx context.Context, cfg Config, cache MigrationCache, store c
 
 			select {
 			case jobCh <- nextInput:
-			case <-ctx.Done():
-				return ctx.Err()
+			case <-workerCtx.Done():
+				return workerCtx.Err()
 			}
 			atomic.AddUint32(&jobCount, 1)
 			return nil
@@ -69,7 +82,7 @@ func RunMigration(ctx context.Context, cfg Config, cache MigrationCache, store c
 		grp.Go(func() error {
 			defer workerWg.Done()
 			for job := range jobCh {
-				if job.ActorMigration.Deferred() {
+				if job.Deferred() {
 					deferredLk.Lock()
 					deferred[job.Address] = struct{}{}
 					deferredLk.Unlock()
@@ -78,14 +91,14 @@ func RunMigration(ctx context.Context, cfg Config, cache MigrationCache, store c
 					continue
 				}
 
-				result, err := job.run(ctx, store)
+				result, err := job.run(workerCtx, store)
 				if err != nil {
 					return xerrors.Errorf("running job: %w", err)
 				}
 				select {
 				case jobResultCh <- result:
-				case <-ctx.Done():
-					return ctx.Err()
+				case <-workerCtx.Done():
+					return workerCtx.Err()
 				}
 
 				atomic.AddUint32(&doneCount, 1)
@@ -113,7 +126,7 @@ func RunMigration(ctx context.Context, cfg Config, cache MigrationCache, store c
 						doneNow, jobsNow, rate, elapsed.Round(time.Second))
 				case <-workersFinished:
 					return
-				case <-ctx.Done():
+				case <-workerCtx.Done():
 					return
 				}
 			}
@@ -141,7 +154,7 @@ func RunMigration(ctx context.Context, cfg Config, cache MigrationCache, store c
 		log.Log(rt.INFO, "Result writer started")
 		resultCount := 0
 		for result := range jobResultCh {
-			if err := actorsOut.SetActorV5(result.Address, &result.ActorV5); err != nil {
+			if err := writeActor(actorsOut, result.Address, result.inputCode, &result.ActorV5); err != nil {
 				return xerrors.Errorf("error setting actor %s: %w", result.Address, err)
 			}
 			resultCount++
@@ -187,7 +200,7 @@ func RunMigration(ctx context.Context, cfg Config, cache MigrationCache, store c
 				return nil, xerrors.Errorf("running deferred job: %w", err)
 			}
 
-			if err := actorsOut.SetActorV5(res.Address, &res.ActorV5); err != nil {
+			if err := writeActor(actorsOut, res.Address, res.inputCode, &res.ActorV5); err != nil {
 				return nil, xerrors.Errorf("error setting actor %s: %w", res.Address, err)
 			}
 		}

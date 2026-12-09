@@ -1,7 +1,7 @@
 package miner
 
 import (
-	cid "github.com/ipfs/go-cid"
+	"github.com/ipfs/go-cid"
 	cbg "github.com/whyrusleeping/cbor-gen"
 	"golang.org/x/xerrors"
 
@@ -13,7 +13,6 @@ import (
 	"github.com/filecoin-project/go-state-types/builtin/v20/power"
 	"github.com/filecoin-project/go-state-types/builtin/v20/util/adt"
 	"github.com/filecoin-project/go-state-types/builtin/v20/util/smoothing"
-	"github.com/filecoin-project/go-state-types/builtin/v20/verifreg"
 	xc "github.com/filecoin-project/go-state-types/exitcode"
 	"github.com/filecoin-project/go-state-types/proof"
 )
@@ -348,6 +347,7 @@ type DeferredCronEventParams struct {
 	EventPayload            []byte
 	RewardSmoothed          smoothing.FilterEstimate
 	QualityAdjPowerSmoothed smoothing.FilterEstimate
+	ImplicitStreamWeight    uint64
 }
 
 type ApplyRewardParams struct {
@@ -376,8 +376,8 @@ type ExpirationExtension2 struct {
 
 type SectorClaim struct {
 	SectorNumber   abi.SectorNumber
-	MaintainClaims []verifreg.ClaimId
-	DropClaims     []verifreg.ClaimId
+	MaintainClaims []uint64
+	DropClaims     []uint64
 }
 
 type UpgradeSectorQualityParams struct {
@@ -447,7 +447,7 @@ type PieceActivationManifest struct {
 // VerifiedAllocationKey represents the key for a verified allocation.
 type VerifiedAllocationKey struct {
 	Client abi.ActorID
-	ID     verifreg.AllocationId
+	ID     uint64
 }
 
 // DataActivationNotification represents a notification for data activation.

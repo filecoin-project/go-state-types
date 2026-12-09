@@ -5,6 +5,7 @@ import (
 
 	"github.com/filecoin-project/go-address"
 	"github.com/filecoin-project/go-state-types/builtin"
+	"github.com/ipfs/go-cid"
 	cbor "github.com/ipfs/go-ipld-cbor"
 	"golang.org/x/xerrors"
 )
@@ -19,29 +20,31 @@ type migrationJob struct {
 
 type migrationJobResult struct {
 	address.Address
+	inputCode cid.Cid
 	builtin.ActorV5
 }
 
 func (job *migrationJob) run(ctx context.Context, store cbor.IpldStore) (*migrationJobResult, error) {
 	result, err := job.MigrateState(ctx, store, ActorMigrationInput{
 		Address: job.Address,
-		Head:    job.ActorV5.Head,
+		Head:    job.Head,
 		Cache:   job.cache,
 	})
 	if err != nil {
 		return nil, xerrors.Errorf("state migration failed for actor code %s, addr %s: %w",
-			job.ActorV5.Code, job.Address, err)
+			job.Code, job.Address, err)
 	}
 
 	// Set up new actor record with the migrated state.
 	return &migrationJobResult{
-		job.Address, // Unchanged
-		builtin.ActorV5{
+		Address:   job.Address,
+		inputCode: job.Code,
+		ActorV5: builtin.ActorV5{
 			Code:             result.NewCodeCID,
 			Head:             result.NewHead,
-			CallSeqNum:       job.ActorV5.CallSeqNum,       // Unchanged
-			Balance:          job.ActorV5.Balance,          // Unchanged
-			DelegatedAddress: job.ActorV5.DelegatedAddress, // Unchanged
+			CallSeqNum:       job.CallSeqNum,       // Unchanged
+			Balance:          job.Balance,          // Unchanged
+			DelegatedAddress: job.DelegatedAddress, // Unchanged
 		},
 	}, nil
 }
