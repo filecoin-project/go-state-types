@@ -32,6 +32,7 @@ import (
 )
 
 // The full state checker must work without the Fil+ actors and still detect a missing attoFIL.
+// TODO: Remove this FIP-0121 test at the next network upgrade.
 func TestCheckStateInvariantsAfterFilPlusRemoval(t *testing.T) {
 	ctx := context.Background()
 	store := cbor.NewCborStore(test_util.NewSyncBlockStoreInMemory())

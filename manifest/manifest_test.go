@@ -9,7 +9,13 @@ import (
 	"github.com/filecoin-project/go-state-types/manifest"
 )
 
+// Historical lookups use the actor names from the bundle at that epoch.
 func TestGetBuiltinActorsKeys(t *testing.T) {
+	v10To19 := []string{
+		"account", "cron", "init", "storagemarket", "storageminer", "multisig",
+		"paymentchannel", "storagepower", "reward", "system", "verifiedregistry", "datacap",
+		"evm", "eam", "placeholder", "ethaccount",
+	}
 	for _, tc := range []struct {
 		name    string
 		version actors.Version
@@ -31,24 +37,8 @@ func TestGetBuiltinActorsKeys(t *testing.T) {
 				"paymentchannel", "storagepower", "reward", "system", "verifiedregistry", "datacap",
 			},
 		},
-		{
-			name:    "v10",
-			version: actors.Version10,
-			want: []string{
-				"account", "cron", "init", "storagemarket", "storageminer", "multisig",
-				"paymentchannel", "storagepower", "reward", "system", "verifiedregistry", "datacap",
-				"evm", "eam", "placeholder", "ethaccount",
-			},
-		},
-		{
-			name:    "v19",
-			version: actors.Version19,
-			want: []string{
-				"account", "cron", "init", "storagemarket", "storageminer", "multisig",
-				"paymentchannel", "storagepower", "reward", "system", "verifiedregistry", "datacap",
-				"evm", "eam", "placeholder", "ethaccount",
-			},
-		},
+		{name: "v10", version: actors.Version10, want: v10To19},
+		{name: "v19", version: actors.Version19, want: v10To19},
 		{
 			name:    "v20",
 			version: actors.Version20,

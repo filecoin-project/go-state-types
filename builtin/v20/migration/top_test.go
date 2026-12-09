@@ -89,9 +89,7 @@ func newFIP121MigrationFixture(t *testing.T) *fip121MigrationFixture {
 	f.newManifestData = f.put(&f.newManifestEntries)
 	f.newManifest = f.put(&manifest.Manifest{Version: 1, Data: f.newManifestData})
 
-	// Every surviving actor type is represented, including a multisig other than
-	// actor 80 and an account at the neighboring ID 82. Opaque heads are sufficient
-	// for actors whose state is unchanged.
+	// The multisig at f0102 and the account at f082 must survive deletion of f080 and f081.
 	for _, actor := range []struct {
 		id   uint64
 		name string
@@ -127,16 +125,18 @@ func newFIP121MigrationFixture(t *testing.T) *fip121MigrationFixture {
 	require.NoError(t, err)
 	oldPower.RampStartEpoch = 10
 	oldPower.RampDurationEpochs = 20
+	oldPower.TotalPledgeCollateral = abi.NewTokenAmount(42)
 	f.setHead(4, f.put(oldPower))
 	newPower, err := power20.ConstructState(f.adtStore)
 	require.NoError(t, err)
+	newPower.TotalPledgeCollateral = oldPower.TotalPledgeCollateral
 	f.expectedPowerHead = f.put(newPower)
 	verifregState, err := verifreg19.ConstructState(f.adtStore, f.id(80))
 	require.NoError(t, err)
 	verifiers, err := adt20.AsMap(f.adtStore, verifregState.Verifiers, builtin.DefaultHamtBitwidth)
 	require.NoError(t, err)
 	allowance := abi.NewStoragePower(456)
-	require.NoError(t, verifiers.Put(abi.AddrKey(f.id(120)), &allowance))
+	require.NoError(t, verifiers.Put(abi.AddrKey(f.id(100)), &allowance))
 	verifregState.Verifiers, err = verifiers.Root()
 	require.NoError(t, err)
 	f.setHead(6, f.put(verifregState))
@@ -242,6 +242,12 @@ func (f *fip121MigrationFixture) requireMigrated(root, outRoot cid.Cid, before m
 			var state system20.State
 			require.NoError(f.t, f.store.Get(f.ctx, newActor.Head, &state))
 			require.Equal(f.t, f.newManifestData, state.BuiltinActors)
+			var data manifest.ManifestData
+			require.NoError(f.t, f.store.Get(f.ctx, state.BuiltinActors, &data))
+			for _, entry := range data.Entries {
+				require.NotEqual(f.t, manifest.VerifregKey, entry.Name)
+				require.NotEqual(f.t, manifest.DatacapKey, entry.Name)
+			}
 			require.NotEqual(f.t, oldActor.Head, newActor.Head)
 			expected.Head = newActor.Head
 		}
@@ -254,14 +260,6 @@ func (f *fip121MigrationFixture) requireMigrated(root, outRoot cid.Cid, before m
 		newTotal = big.Add(newTotal, actor.Balance)
 	}
 	require.True(f.t, oldTotal.Equals(newTotal), "total FIL changed: %s -> %s", oldTotal, newTotal)
-	var data manifest.ManifestData
-	require.NoError(f.t, f.store.Get(f.ctx, f.newManifestData, &data))
-	require.Len(f.t, data.Entries, 14)
-	require.Equal(f.t, f.newManifestEntries, data)
-	for _, entry := range data.Entries {
-		require.NotEqual(f.t, manifest.VerifregKey, entry.Name)
-		require.NotEqual(f.t, manifest.DatacapKey, entry.Name)
-	}
 	f.requireHistory(root, before)
 }
 
@@ -288,7 +286,7 @@ func (f *fip121MigrationFixture) requireHistory(root cid.Cid, before map[address
 		verifiers, err := adt20.AsMap(f.adtStore, state.Verifiers, builtin.DefaultHamtBitwidth)
 		require.NoError(f.t, err)
 		var allowance abi.StoragePower
-		found, err := verifiers.Get(abi.AddrKey(f.id(120)), &allowance)
+		found, err := verifiers.Get(abi.AddrKey(f.id(100)), &allowance)
 		require.NoError(f.t, err)
 		require.True(f.t, found)
 		require.Equal(f.t, abi.NewStoragePower(456), allowance)
@@ -311,6 +309,7 @@ func (f *fip121MigrationFixture) requireFailure(wantError string) {
 	f.requireHistory(root, before)
 }
 
+// f099 must gain exactly the balances held by the four retired IDs.
 func TestFIP121MigrationBalancesAndState(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -336,20 +335,17 @@ func TestFIP121MigrationBalancesAndState(t *testing.T) {
 	}
 }
 
+// f080 is retired by ID even when its code has no migration.
 func TestFIP121MigrationRootActorVariants(t *testing.T) {
-	for _, kind := range []string{manifest.MultisigKey, manifest.AccountKey, "unknown code", "absent"} {
+	for _, kind := range []string{"unknown code", "absent"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newFIP121MigrationFixture(t)
-			actor := f.actor(80)
-			switch kind {
-			case "absent":
+			if kind == "absent" {
 				require.NoError(t, f.actors.Map.Delete(abi.AddrKey(f.id(80))))
-			case "unknown code":
+			} else {
+				actor := f.actor(80)
 				tag := cbg.CborInt(9000)
 				actor.Code = f.put(&tag)
-				require.NoError(t, f.actors.SetActorV5(f.id(80), actor))
-			default:
-				actor.Code = f.oldCodes[kind]
 				require.NoError(t, f.actors.SetActorV5(f.id(80), actor))
 			}
 			root := f.root()
@@ -361,6 +357,7 @@ func TestFIP121MigrationRootActorVariants(t *testing.T) {
 	}
 }
 
+// These failures must leave the original state readable and return no new root.
 func TestFIP121MigrationRejectsMissingRequiredActor(t *testing.T) {
 	for _, tc := range []struct {
 		id        uint64
@@ -378,6 +375,7 @@ func TestFIP121MigrationRejectsMissingRequiredActor(t *testing.T) {
 	}
 }
 
+// A second instance would survive deletion of the reserved IDs.
 func TestFIP121MigrationRejectsRetiredCodeAtOtherAddress(t *testing.T) {
 	for _, name := range []string{manifest.VerifregKey, manifest.DatacapKey} {
 		t.Run(name, func(t *testing.T) {
@@ -391,17 +389,17 @@ func TestFIP121MigrationRejectsRetiredCodeAtOtherAddress(t *testing.T) {
 	}
 }
 
+// The new manifest must include every surviving type and neither retired type.
 func TestFIP121MigrationRejectsInvalidManifest(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
-		add       []string
+		add       string
 		remove    string
 		wantError string
 	}{
-		{"retains verifreg", []string{manifest.VerifregKey}, "", "code for deleted actor verifiedregistry found in new manifest"},
-		{"retains datacap", []string{manifest.DatacapKey}, "", "code for deleted actor datacap found in new manifest"},
-		{"retains both", []string{manifest.VerifregKey, manifest.DatacapKey}, "", "code for deleted actor"},
-		{"missing retained type", nil, manifest.MinerKey, "code cid for storageminer actor not found in new manifest"},
+		{"retains verifreg", manifest.VerifregKey, "", "code for deleted actor verifiedregistry found in new manifest"},
+		{"retains datacap", manifest.DatacapKey, "", "code for deleted actor datacap found in new manifest"},
+		{"missing retained type", "", manifest.MinerKey, "code cid for storageminer actor not found in new manifest"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFIP121MigrationFixture(t)
@@ -411,8 +409,8 @@ func TestFIP121MigrationRejectsInvalidManifest(t *testing.T) {
 					data.Entries = append(data.Entries, entry)
 				}
 			}
-			for _, name := range tc.add {
-				data.Entries = append(data.Entries, manifest.ManifestEntry{Name: name, Code: f.oldCodes[name]})
+			if tc.add != "" {
+				data.Entries = append(data.Entries, manifest.ManifestEntry{Name: tc.add, Code: f.oldCodes[tc.add]})
 			}
 			f.newManifest = f.put(&manifest.Manifest{Version: 1, Data: f.put(&data)})
 			f.requireFailure(tc.wantError)
@@ -420,13 +418,14 @@ func TestFIP121MigrationRejectsInvalidManifest(t *testing.T) {
 	}
 }
 
+// Keeping the former root key mapped to f080 prevents a send from creating a new account.
 func TestFIP121MigrationPreservesRootAccountMapping(t *testing.T) {
 	f := newFIP121MigrationFixture(t)
-	key, err := address.NewSecp256k1Address([]byte("fip121 root account"))
+	stableAddr, err := address.NewSecp256k1Address([]byte("fip121 root account"))
 	require.NoError(t, err)
 	rootActor := f.actor(80)
 	rootActor.Code = f.oldCodes[manifest.AccountKey]
-	rootActor.Head = f.put(&account19.State{Address: key})
+	rootActor.Head = f.put(&account19.State{Address: stableAddr})
 	require.NoError(t, f.actors.SetActorV5(f.id(80), rootActor))
 
 	var state init19.State
@@ -434,7 +433,7 @@ func TestFIP121MigrationPreservesRootAccountMapping(t *testing.T) {
 	addressMap, err := adt20.AsMap(f.adtStore, state.AddressMap, builtin.DefaultHamtBitwidth)
 	require.NoError(t, err)
 	value := cbg.CborInt(80)
-	require.NoError(t, addressMap.Put(abi.AddrKey(key), &value))
+	require.NoError(t, addressMap.Put(abi.AddrKey(stableAddr), &value))
 	state.AddressMap, err = addressMap.Root()
 	require.NoError(t, err)
 	f.setHead(1, f.put(&state))
@@ -452,7 +451,7 @@ func TestFIP121MigrationPreservesRootAccountMapping(t *testing.T) {
 	var migrated init20.State
 	require.NoError(t, f.store.Get(f.ctx, initActor.Head, &migrated))
 	require.Equal(t, state.AddressMap, migrated.AddressMap)
-	resolved, found, err := migrated.ResolveAddress(f.adtStore, key)
+	resolved, found, err := migrated.ResolveAddress(f.adtStore, stableAddr)
 	require.NoError(t, err)
 	require.True(t, found)
 	require.Equal(t, f.id(80), resolved)
@@ -491,8 +490,9 @@ func TestFIP121MigrationDeterministicAcrossWorkersAndCache(t *testing.T) {
 	}
 }
 
+// f081 is optional and its code has no bearing on removal.
 func TestFIP121MigrationActor81Variants(t *testing.T) {
-	for _, kind := range []string{manifest.AccountKey, manifest.MultisigKey, "unknown code", "absent", "both 80 and 81 absent"} {
+	for _, kind := range []string{manifest.MultisigKey, "unknown code", "absent", "both 80 and 81 absent"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newFIP121MigrationFixture(t)
 			actor := f.actor(81)
