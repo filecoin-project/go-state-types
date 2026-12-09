@@ -59,6 +59,8 @@ func LoadForStateTreeV6(ctx context.Context, store cbor.IpldStore, root cid.Cid)
 			return nil, fmt.Errorf("invalid actor name %q in manifest %s", entry.Name, root)
 		}
 	}
+	// FIP-0123 requires these six FVM builtins in every V6 manifest.
+	// https://github.com/filecoin-project/FIPs/blob/master/FIPS/fip-0123.md#actortypes
 	for _, name := range []string{SystemKey, InitKey, AccountKey, PlaceholderKey, EamKey, EthAccountKey} {
 		if _, ok := index.ByName[name]; !ok {
 			return nil, fmt.Errorf("required actor %s missing from manifest %s", name, root)

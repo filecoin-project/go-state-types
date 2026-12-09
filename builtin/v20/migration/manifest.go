@@ -20,7 +20,8 @@ type migrationManifests struct {
 	targetCodes map[string]cid.Cid
 }
 
-// V5 f00 links directly to manifest data. V6 ActorTypes links to the manifest root.
+// V5 system state stores the CID of the manifest entries.
+// V6 ActorTypes stores the CID of the manifest root, which links to the entries.
 func loadMigrationActorTypes(ctx context.Context, store cbor.IpldStore, systemHead, newManifestCID cid.Cid) (*migrationManifests, error) {
 	var systemState system19.State
 	if err := store.Get(ctx, systemHead, &systemState); err != nil {

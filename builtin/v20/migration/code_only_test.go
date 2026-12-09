@@ -35,8 +35,7 @@ func (s *codeOnlyStore) Put(ctx context.Context, value any) (cid.Cid, error) {
 	return s.IpldStore.Put(ctx, value)
 }
 
-// Start from the activation migration's V6 output. The same miner record
-// resolves through each state's own bundle, even if both reuse one manifest.
+// A bundle upgrade can change a V6 miner's code CID without rewriting its actor record.
 func TestCodeOnlyBundleUpgrade(t *testing.T) {
 	f := newFIP121MigrationFixture(t)
 	actors, actorTypes, err := f.migrate(f.root(), 2, migration.NewMemMigrationCache())
@@ -49,15 +48,16 @@ func TestCodeOnlyBundleUpgrade(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 
-	newCode := cbg.CborInt(5000)
-	newMinerCode := f.put(&newCode)
+	minerCodeTag := cbg.CborInt(5000)
+	newMinerCodeCID := f.put(&minerCodeTag)
 	entries := slices.Clone(f.newManifestEntries.Entries)
 	for i := range entries {
 		if entries[i].Name == manifest.MinerKey {
-			entries[i].Code = newMinerCode
+			entries[i].Code = newMinerCodeCID
 		}
 	}
-	entries = append(entries, manifest.ManifestEntry{Name: "newtype", Code: f.oldCodes[manifest.MinerKey]})
+	newTypeCodeTag := cbg.CborInt(5001)
+	entries = append(entries, manifest.ManifestEntry{Name: "newtype", Code: f.put(&newTypeCodeTag)})
 	newData := f.put(&manifest.ManifestData{Entries: entries})
 	newManifest := f.put(&manifest.Manifest{Version: 1, Data: newData})
 
@@ -66,7 +66,7 @@ func TestCodeOnlyBundleUpgrade(t *testing.T) {
 		manifest cid.Cid
 		code     cid.Cid
 	}{
-		{"changed manifest", newManifest, newMinerCode},
+		{"changed manifest", newManifest, newMinerCodeCID},
 		{"reused manifest", previous.Manifest, f.newCodes[manifest.MinerKey]},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

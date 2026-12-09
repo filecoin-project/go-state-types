@@ -85,7 +85,7 @@ func newFIP121MigrationFixture(t *testing.T) *fip121MigrationFixture {
 		tag := cbg.CborInt(2000 + i)
 		code := f.put(&tag)
 		if name == manifest.PlaceholderKey {
-			code = f.oldCodes[name] // The placeholder Wasm can be identical across bundles.
+			code = f.oldCodes[name] // Reuse one code CID to cover unchanged Wasm across bundles.
 		}
 		f.newCodes[name] = code
 		f.newManifestEntries.Entries = append(f.newManifestEntries.Entries, manifest.ManifestEntry{Name: name, Code: code})

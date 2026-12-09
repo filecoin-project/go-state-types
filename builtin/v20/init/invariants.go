@@ -63,7 +63,7 @@ func CheckStateInvariants(st *State, tree *builtin.ActorTree, actorCodes map[str
 		acc.RequireNoError(err, "unable to convert actorId %v to id address", actorId)
 		actor, found, err := tree.GetActorV6(idaddr)
 		acc.RequireNoError(err, "unable to retrieve actor with idaddr %v", idaddr)
-		// The address map retains entries when actors are deleted.
+		// Init keeps the address-to-ID mapping after self-destruct. The Fil+ migration preserves it too.
 		if err != nil || !found {
 			return nil
 		}
