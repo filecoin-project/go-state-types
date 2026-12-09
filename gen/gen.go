@@ -17,9 +17,13 @@ func main() {
 	); err != nil {
 		panic(err)
 	}
-	if err := gen.WriteTupleEncodersToFile("./builtin/cbor_gen.go", "builtin",
+	// cbor-gen uses the generator-wide limit when decoding the V6 actor type name.
+	actorGen := gen.Gen{MaxStringLength: 16}
+	if err := actorGen.WriteTupleEncodersToFile("./builtin/cbor_gen.go", "builtin",
 		builtin.ActorV4{},
 		builtin.ActorV5{},
+		builtin.ActorV6{},
+		builtin.ActorTypes{},
 	); err != nil {
 		panic(err)
 	}

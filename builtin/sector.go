@@ -15,78 +15,48 @@ type SealProofPolicy struct {
 //	according to https://github.com/filecoin-project/FIPs/blob/master/FIPS/fip-0014.md
 const EpochsIn540Days = stabi.ChainEpoch(540 * EpochsInDay)
 
-// For V1_1 Stacked DRG sectors, the max is 5 years
+// EpochsInFiveYears counts five 365-day years for the network version 11 policy.
 const EpochsInFiveYears = stabi.ChainEpoch(5 * EpochsInYear)
 
-// 540-day maximum life time setting for V1 since network version 11
-var SealProofPoliciesV11 = map[stabi.RegisteredSealProof]*SealProofPolicy{
-	stabi.RegisteredSealProof_StackedDrg2KiBV1: {
-		SectorMaxLifetime: EpochsIn540Days,
-	},
-	stabi.RegisteredSealProof_StackedDrg8MiBV1: {
-		SectorMaxLifetime: EpochsIn540Days,
-	},
-	stabi.RegisteredSealProof_StackedDrg512MiBV1: {
-		SectorMaxLifetime: EpochsIn540Days,
-	},
-	stabi.RegisteredSealProof_StackedDrg32GiBV1: {
-		SectorMaxLifetime: EpochsIn540Days,
-	},
-	stabi.RegisteredSealProof_StackedDrg64GiBV1: {
-		SectorMaxLifetime: EpochsIn540Days,
-	},
+// FIP-0119 rounds each year down to whole epochs before multiplying by ten.
+const sealProofEpochsInYear = stabi.ChainEpoch(31_556_925 / EpochDurationSeconds)
 
-	stabi.RegisteredSealProof_StackedDrg2KiBV1_1: {
-		SectorMaxLifetime: EpochsInFiveYears,
-	},
-	stabi.RegisteredSealProof_StackedDrg8MiBV1_1: {
-		SectorMaxLifetime: EpochsInFiveYears,
-	},
-	stabi.RegisteredSealProof_StackedDrg512MiBV1_1: {
-		SectorMaxLifetime: EpochsInFiveYears,
-	},
-	stabi.RegisteredSealProof_StackedDrg32GiBV1_1: {
-		SectorMaxLifetime: EpochsInFiveYears,
-	},
-	stabi.RegisteredSealProof_StackedDrg64GiBV1_1: {
-		SectorMaxLifetime: EpochsInFiveYears,
-	},
+// SealProofPoliciesV11 is the Go policy for network versions 11 through 29.
+var SealProofPoliciesV11 = sealProofPolicies(EpochsInFiveYears)
 
-	stabi.RegisteredSealProof_StackedDrg2KiBV1_1_Feat_SyntheticPoRep: {
-		SectorMaxLifetime: EpochsInFiveYears,
-	},
-	stabi.RegisteredSealProof_StackedDrg8MiBV1_1_Feat_SyntheticPoRep: {
-		SectorMaxLifetime: EpochsInFiveYears,
-	},
-	stabi.RegisteredSealProof_StackedDrg512MiBV1_1_Feat_SyntheticPoRep: {
-		SectorMaxLifetime: EpochsInFiveYears,
-	},
-	stabi.RegisteredSealProof_StackedDrg32GiBV1_1_Feat_SyntheticPoRep: {
-		SectorMaxLifetime: EpochsInFiveYears,
-	},
-	stabi.RegisteredSealProof_StackedDrg64GiBV1_1_Feat_SyntheticPoRep: {
-		SectorMaxLifetime: EpochsInFiveYears,
-	},
+// SealProofPoliciesV30 applies from network version 30 (FIP-0119).
+var SealProofPoliciesV30 = sealProofPolicies(10 * sealProofEpochsInYear)
 
-	stabi.RegisteredSealProof_StackedDrg2KiBV1_2_Feat_NiPoRep: {
-		SectorMaxLifetime: EpochsInFiveYears,
-	},
-	stabi.RegisteredSealProof_StackedDrg8MiBV1_2_Feat_NiPoRep: {
-		SectorMaxLifetime: EpochsInFiveYears,
-	},
-	stabi.RegisteredSealProof_StackedDrg512MiBV1_2_Feat_NiPoRep: {
-		SectorMaxLifetime: EpochsInFiveYears,
-	},
-	stabi.RegisteredSealProof_StackedDrg32GiBV1_2_Feat_NiPoRep: {
-		SectorMaxLifetime: EpochsInFiveYears,
-	},
-	stabi.RegisteredSealProof_StackedDrg64GiBV1_2_Feat_NiPoRep: {
-		SectorMaxLifetime: EpochsInFiveYears,
-	},
+func sealProofPolicies(postV1Lifetime stabi.ChainEpoch) map[stabi.RegisteredSealProof]*SealProofPolicy {
+	return map[stabi.RegisteredSealProof]*SealProofPolicy{
+		stabi.RegisteredSealProof_StackedDrg2KiBV1:   {SectorMaxLifetime: EpochsIn540Days},
+		stabi.RegisteredSealProof_StackedDrg8MiBV1:   {SectorMaxLifetime: EpochsIn540Days},
+		stabi.RegisteredSealProof_StackedDrg512MiBV1: {SectorMaxLifetime: EpochsIn540Days},
+		stabi.RegisteredSealProof_StackedDrg32GiBV1:  {SectorMaxLifetime: EpochsIn540Days},
+		stabi.RegisteredSealProof_StackedDrg64GiBV1:  {SectorMaxLifetime: EpochsIn540Days},
+
+		stabi.RegisteredSealProof_StackedDrg2KiBV1_1:   {SectorMaxLifetime: postV1Lifetime},
+		stabi.RegisteredSealProof_StackedDrg8MiBV1_1:   {SectorMaxLifetime: postV1Lifetime},
+		stabi.RegisteredSealProof_StackedDrg512MiBV1_1: {SectorMaxLifetime: postV1Lifetime},
+		stabi.RegisteredSealProof_StackedDrg32GiBV1_1:  {SectorMaxLifetime: postV1Lifetime},
+		stabi.RegisteredSealProof_StackedDrg64GiBV1_1:  {SectorMaxLifetime: postV1Lifetime},
+
+		stabi.RegisteredSealProof_StackedDrg2KiBV1_1_Feat_SyntheticPoRep:   {SectorMaxLifetime: postV1Lifetime},
+		stabi.RegisteredSealProof_StackedDrg8MiBV1_1_Feat_SyntheticPoRep:   {SectorMaxLifetime: postV1Lifetime},
+		stabi.RegisteredSealProof_StackedDrg512MiBV1_1_Feat_SyntheticPoRep: {SectorMaxLifetime: postV1Lifetime},
+		stabi.RegisteredSealProof_StackedDrg32GiBV1_1_Feat_SyntheticPoRep:  {SectorMaxLifetime: postV1Lifetime},
+		stabi.RegisteredSealProof_StackedDrg64GiBV1_1_Feat_SyntheticPoRep:  {SectorMaxLifetime: postV1Lifetime},
+
+		stabi.RegisteredSealProof_StackedDrg2KiBV1_2_Feat_NiPoRep:   {SectorMaxLifetime: postV1Lifetime},
+		stabi.RegisteredSealProof_StackedDrg8MiBV1_2_Feat_NiPoRep:   {SectorMaxLifetime: postV1Lifetime},
+		stabi.RegisteredSealProof_StackedDrg512MiBV1_2_Feat_NiPoRep: {SectorMaxLifetime: postV1Lifetime},
+		stabi.RegisteredSealProof_StackedDrg32GiBV1_2_Feat_NiPoRep:  {SectorMaxLifetime: postV1Lifetime},
+		stabi.RegisteredSealProof_StackedDrg64GiBV1_2_Feat_NiPoRep:  {SectorMaxLifetime: postV1Lifetime},
+	}
 }
 
-// SealProofSectorMaximumLifetime returns the maximum duration a sector sealed with this proof
-// may exist between activation and expiration
+// SealProofSectorMaximumLifetime returns the activation-to-expiration limit from [SealProofPoliciesV11].
+// For network version 30 and later, use [SealProofPoliciesV30].
 func SealProofSectorMaximumLifetime(p stabi.RegisteredSealProof) (stabi.ChainEpoch, error) {
 	info, ok := SealProofPoliciesV11[p]
 	if !ok {

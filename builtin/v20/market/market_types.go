@@ -9,7 +9,6 @@ import (
 	"github.com/filecoin-project/go-state-types/abi"
 	"github.com/filecoin-project/go-state-types/batch"
 	"github.com/filecoin-project/go-state-types/big"
-	"github.com/filecoin-project/go-state-types/builtin/v20/verifreg"
 )
 
 type SectorDealIDs []abi.DealID
@@ -58,7 +57,7 @@ type ActivateDealsResult struct {
 
 type VerifiedDealInfo struct {
 	Client       abi.ActorID
-	AllocationId verifreg.AllocationId
+	AllocationId uint64
 	Data         cid.Cid
 	Size         abi.PaddedPieceSize
 }
