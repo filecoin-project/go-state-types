@@ -5,10 +5,12 @@ import (
 	"github.com/filecoin-project/go-state-types/abi"
 	"github.com/filecoin-project/go-state-types/big"
 	"github.com/filecoin-project/go-state-types/builtin"
+	"github.com/filecoin-project/go-state-types/manifest"
+	"github.com/ipfs/go-cid"
 	"golang.org/x/xerrors"
 )
 
-func transferBalanceAndDeleteVerifregDataCap(actorsIn *builtin.ActorTree) error {
+func transferBalanceAndDeleteVerifregDataCap(actorsIn *builtin.ActorTree, inputNames map[cid.Cid]string) error {
 	rootVerifierAddr, err := addr.NewIDAddress(80)
 	if err != nil {
 		return xerrors.Errorf("failed to create verifreg root address: %w", err)
@@ -19,14 +21,15 @@ func transferBalanceAndDeleteVerifregDataCap(actorsIn *builtin.ActorTree) error 
 	}
 
 	actorsToDelete := []struct {
-		name     string
-		address  addr.Address
-		required bool
+		name          string
+		address       addr.Address
+		required      bool
+		forbiddenType string
 	}{
-		{"Verifreg", builtin.VerifiedRegistryActorAddr, true},
-		{"Datacap", builtin.DatacapActorAddr, true},
-		{"Verifreg Root", rootVerifierAddr, false},
-		{"Genesis Verifier", verifierAddr, false},
+		{"Verifreg", builtin.VerifiedRegistryActorAddr, true, manifest.DatacapKey},
+		{"Datacap", builtin.DatacapActorAddr, true, manifest.VerifregKey},
+		{"Verifreg Root", rootVerifierAddr, false, ""},
+		{"Genesis Verifier", verifierAddr, false, ""},
 	}
 
 	burntFundsActor, found, err := actorsIn.GetActorV5(builtin.BurntFundsActorAddr)
@@ -48,6 +51,9 @@ func transferBalanceAndDeleteVerifregDataCap(actorsIn *builtin.ActorTree) error 
 				return xerrors.Errorf("%s actor not found", entry.name)
 			}
 			continue
+		}
+		if entry.forbiddenType != "" && inputNames[removedActor.Code] == entry.forbiddenType {
+			return xerrors.Errorf("unexpected %s code at %s", entry.forbiddenType, entry.address)
 		}
 		if err := actorsIn.Map.Delete(abi.AddrKey(entry.address)); err != nil {
 			return xerrors.Errorf("failed to delete %s actor from store: %w", entry.name, err)

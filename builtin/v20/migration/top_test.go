@@ -398,6 +398,24 @@ func TestFIP121MigrationRejectsMissingRequiredActor(t *testing.T) {
 	}
 }
 
+// Deleting f06 and f07 by address can hide a duplicate at the other singleton's address.
+func TestFIP121MigrationRejectsDuplicateAtRetiredSingleton(t *testing.T) {
+	for _, tc := range []struct {
+		source, target uint64
+		name           string
+	}{
+		{7, 6, manifest.DatacapKey},
+		{6, 7, manifest.VerifregKey},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFIP121MigrationFixture(t)
+			target := f.id(tc.target)
+			require.NoError(t, f.actors.SetActorV5(target, f.actor(tc.source)))
+			f.requireMigrationError(f.root(), fmt.Sprintf("%s code at %s", tc.name, target))
+		})
+	}
+}
+
 // A second instance would survive deletion of the reserved IDs.
 func TestFIP121MigrationRejectsRetiredCodeAtOtherAddress(t *testing.T) {
 	for _, name := range []string{manifest.VerifregKey, manifest.DatacapKey} {

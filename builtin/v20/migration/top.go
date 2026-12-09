@@ -45,7 +45,7 @@ func MigrateStateTree(ctx context.Context, store cbor.IpldStore, newManifestCID 
 	}
 
 	// FIP-0121 removes IDs 80 and 81 even when their code is absent from the input manifest.
-	if err := transferBalanceAndDeleteVerifregDataCap(actorsIn); err != nil {
+	if err := transferBalanceAndDeleteVerifregDataCap(actorsIn, manifests.inputNames); err != nil {
 		return cid.Undef, cid.Undef, xerrors.Errorf("failed to transfer balance and cleanup fil plus actors: %w", err)
 	}
 
