@@ -230,3 +230,10 @@ func TestCBOR(t *testing.T) {
 		assert.Error(t, out.UnmarshalCBOR(&b))
 	})
 }
+
+func TestIntCopyZeroValue(t *testing.T) {
+	var zero Int
+	cp := zero.Copy()
+	require.True(t, cp.Equals(Zero()))
+	require.NotNil(t, cp.Int)
+}
