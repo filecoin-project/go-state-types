@@ -61,7 +61,7 @@ func FromString(s string) (Int, error) {
 }
 
 func (bi Int) Copy() Int {
-	return Int{Int: new(big.Int).Set(bi.Int)}
+	return Int{Int: new(big.Int).Set(bi.i())}
 }
 
 func Product(ints ...Int) Int {
